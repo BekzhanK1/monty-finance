@@ -36,7 +36,7 @@ services:
     build:
       context: ./monty-frontend
       args:
-        VITE_API_URL: https://api.moodlog.me
+        VITE_API_URL: https://api.monty.bekzhan.dev
     ports:
       - "5173:5173"
 
