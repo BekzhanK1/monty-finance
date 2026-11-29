@@ -1,0 +1,26 @@
+"""A clothing item: one photo plus tags. Owned by one user inside a household."""
+
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String
+
+from app.core.clock import now_utc
+from app.core.config import Base
+from app.wardrobe.constants import ItemCategory
+
+
+class WardrobeItem(Base):
+    __tablename__ = "wardrobe_items"
+    __table_args__ = (
+        Index("ix_wardrobe_items_owner_created", "household_id", "owner_user_id", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    household_id = Column(Integer, nullable=False, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    photo_filename = Column(String(64), nullable=False)
+    name = Column(String(100), nullable=True)
+    category = Column(String(20), nullable=False, default=ItemCategory.OTHER.value)
+    color = Column(String(20), nullable=True)
+    seasons = Column(JSON, nullable=False, default=list)
+    brand = Column(String(60), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=now_utc)
+    updated_at = Column(DateTime, nullable=False, default=now_utc, onupdate=now_utc)

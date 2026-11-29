@@ -47,3 +47,6 @@ build/
 *.db-trace-shm
 *.db-trace-wal
 
+
+# Uploaded media (wardrobe photos)
+monty-backend/media/

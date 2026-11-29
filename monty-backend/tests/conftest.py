@@ -41,6 +41,9 @@ def db():
     from app.journal.models import JournalEntry, JournalSettings
     session.query(JournalEntry).delete()
     session.query(JournalSettings).delete()
+    from app.wardrobe.models import WardrobeItem, WardrobeOutfit, WardrobeOutfitItem
+    for model in (WardrobeOutfitItem, WardrobeOutfit, WardrobeItem):
+        session.query(model).delete()
     session.query(Transaction).execution_options(**{INCLUDE_HIDDEN: True}).delete()
     session.query(MonthlyBudget).delete()
     session.query(Settings).delete()

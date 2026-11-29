@@ -27,6 +27,10 @@ class Settings(BaseSettings):
 
     SIRI_BASIC_AUTH_USERNAME: str = ""
     SIRI_BASIC_AUTH_PASSWORD: str = ""
+
+    # Uploaded photos (wardrobe). Relative paths resolve from the working dir: /app in Docker,
+    # which is bind-mounted from the host, so files survive container rebuilds.
+    MEDIA_DIR: str = "media"
     
     class Config:
         env_file = ".env"

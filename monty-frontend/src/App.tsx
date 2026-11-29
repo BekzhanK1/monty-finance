@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
 import { LoginPage } from './pages/LoginPage';
@@ -27,6 +28,16 @@ import { JournalHistoryPage } from './features/journal/HistoryPage';
 import { JournalEntryPage } from './features/journal/EntryPage';
 import { JournalAnalyticsPage } from './features/journal/AnalyticsPage';
 import { JournalSettingsPage } from './features/journal/SettingsPage';
+import { LoadingScreen } from './components/LoadingScreen';
+
+const WardrobePage = lazy(() => import('./features/wardrobe/WardrobePage').then(m => ({ default: m.WardrobePage })));
+const OutfitsPage = lazy(() => import('./features/wardrobe/OutfitsPage').then(m => ({ default: m.OutfitsPage })));
+const OutfitEditorPage = lazy(() =>
+  import('./features/wardrobe/OutfitEditorPage').then(m => ({ default: m.OutfitEditorPage })));
+
+function Lazy({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<LoadingScreen />}>{children}</Suspense>;
+}
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -84,6 +95,10 @@ function App() {
           <Route path="settings" element={<JournalSettingsPage />} />
           <Route path="entries/:id" element={<JournalEntryPage />} />
         </Route>
+        <Route path="wardrobe" element={<Lazy><WardrobePage /></Lazy>} />
+        <Route path="wardrobe/outfits" element={<Lazy><OutfitsPage /></Lazy>} />
+        <Route path="wardrobe/outfits/new" element={<Lazy><OutfitEditorPage /></Lazy>} />
+        <Route path="wardrobe/outfits/:id" element={<Lazy><OutfitEditorPage /></Lazy>} />
       </Route>
       <Route
         path="/add"

@@ -2,6 +2,7 @@ import {
   IconBook2,
   IconChartPie,
   IconChefHat,
+  IconHanger,
   IconHeartbeat,
   IconPlane,
   IconShoppingCart,
@@ -30,6 +31,7 @@ export const SERVICES: ServiceDef[] = [
   { key: 'shopping', title: 'Покупки', icon: IconShoppingCart, tint: '#1baf7a', to: '/food/shopping' },
   { key: 'recipes', title: 'Рецепты', icon: IconChefHat, tint: '#e0a100', to: '/food/recipes' },
   { key: 'journal', title: 'Дневник', icon: IconBook2, tint: '#a855f7', to: '/journal' },
+  { key: 'wardrobe', title: 'Гардероб', icon: IconHanger, tint: '#d6409f', to: '/wardrobe' },
   {
     key: 'health',
     title: 'Здоровье',
