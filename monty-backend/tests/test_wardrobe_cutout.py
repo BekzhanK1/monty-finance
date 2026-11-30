@@ -5,7 +5,7 @@ from PIL import Image
 
 from app.core.config import SessionLocal
 from app.wardrobe.models import WardrobeItem
-from app.wardrobe.services.cutout import CutoutError, compose_square
+from app.wardrobe.services.cutout import CutoutError, compose_square, drop_specks
 from app.wardrobe.services.cutout_jobs import drain, process_next
 from app.wardrobe.services.photos import PhotoStore
 
@@ -43,6 +43,23 @@ def test_compose_square_trims_and_centres_the_item():
     assert out.size == (48, 48)  # 40 + 2 × 10 % padding
     assert out.getpixel((24, 24))[3] == 255
     assert out.getpixel((1, 1))[3] == 0
+
+
+def test_drop_specks_keeps_the_object_and_clears_crumbs():
+    mask = Image.new("L", (256, 256), 0)
+    mask.paste(255, (60, 40, 200, 200))  # the item
+    mask.paste(255, (10, 230, 18, 238))  # a crumb on the floor
+    cleaned = drop_specks(mask)
+    assert cleaned.getpixel((130, 120)) == 255
+    assert cleaned.getpixel((14, 234)) == 0
+
+
+def test_drop_specks_keeps_two_large_parts_like_a_pair_of_shoes():
+    mask = Image.new("L", (256, 256), 0)
+    mask.paste(255, (20, 80, 110, 180))
+    mask.paste(255, (140, 90, 230, 190))
+    cleaned = drop_specks(mask)
+    assert cleaned.getpixel((60, 130)) == 255 and cleaned.getpixel((180, 140)) == 255
 
 
 def test_compose_square_rejects_an_empty_mask():
