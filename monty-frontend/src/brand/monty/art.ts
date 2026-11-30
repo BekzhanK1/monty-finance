@@ -1,6 +1,9 @@
 /*
  * Monty, the mascot — the single source of truth for the character.
  *
+ * Monty is a small pearl planet with a ring. Four moons ride the ring, one per service:
+ * money, kitchen, journal and wardrobe. A new service is one more moon.
+ *
  * The same definitions drive three outputs:
  *   - the React <Monty> component (SVG string + CSS keyframes generated below),
  *   - standalone animated .svg files (SVG with the CSS embedded),
@@ -32,11 +35,31 @@ export const MONTY_COLORS = {
   blush: '#ff8fbf',
 } as const;
 
+/** One moon per service, left to right along the front of the ring. */
+const MOONS = [
+  { color: '#f2b632', angle: 145 }, // money
+  { color: '#eb6834', angle: 112 }, // kitchen
+  { color: '#a855f7', angle: 68 }, // journal
+  { color: '#d6409f', angle: 35 }, // wardrobe
+] as const;
+
+/* ------------------------------------------------------------------ */
+/* Geometry (200×200 viewBox)                                          */
+/* ------------------------------------------------------------------ */
+
+const CX = 100;
+const CY = 96;
+const PLANET_R = 54;
+const RING_RX = 92;
+const RING_RY = 21;
+/** Resting tilt of the ring, degrees. */
+const RING_TILT = -14;
+
 /* ------------------------------------------------------------------ */
 /* Animation model                                                     */
 /* ------------------------------------------------------------------ */
 
-type Part = 'all' | 'shadow' | 'tail' | 'body' | 'head' | 'earL' | 'earR' | 'eyes' | 'fx';
+type Part = 'all' | 'shadow' | 'ringBack' | 'ringFront' | 'planet' | 'eyes' | 'fx';
 
 export interface Pose {
   tx?: number;
@@ -60,57 +83,59 @@ export const LOOP_S = 3;
 
 /** Pivot of each part, in the 200×200 viewBox. */
 const ORIGIN: Record<Part, [number, number]> = {
-  all: [104, 176],
-  shadow: [104, 177],
-  tail: [80, 164],
-  body: [104, 172],
-  head: [106, 130],
-  earL: [80, 62],
-  earR: [138, 58],
-  eyes: [108, 94],
-  fx: [168, 44],
+  all: [CX, 176],
+  shadow: [CX, 178],
+  ringBack: [CX, CY],
+  ringFront: [CX, CY],
+  planet: [CX, CY + PLANET_R],
+  eyes: [CX, 88],
+  fx: [170, 36],
 };
 
 const PART_CLASS: Record<Part, string> = {
   all: 'm-all',
   shadow: 'm-shadow',
-  tail: 'm-tail',
-  body: 'm-body',
-  head: 'm-head',
-  earL: 'm-ear-l',
-  earR: 'm-ear-r',
+  ringBack: 'm-ring-back',
+  ringFront: 'm-ring-front',
+  planet: 'm-planet',
   eyes: 'm-eyes',
   fx: 'm-fx',
 };
 
 const breathe: Anim = { dur: 3, frames: [[0, { sy: 1 }], [0.5, { sy: 1.025, sx: 0.99 }], [1, { sy: 1 }]] };
-const headBob: Anim = { dur: 3, frames: [[0, { ty: 0, r: 0 }], [0.5, { ty: -1.5, r: 1.5 }], [1, { ty: 0, r: 0 }]] };
-const tailWag = (dur: number, from: number, to: number): Anim => ({
+const float = (dur: number, lift: number): Anim => ({
+  dur,
+  frames: [[0, { ty: 0 }], [0.5, { ty: -lift }], [1, { ty: 0 }]],
+});
+/** The floor shadow shrinks while Monty floats up. */
+const floatShadow = (dur: number): Anim => ({
+  dur,
+  frames: [[0, { sx: 1, o: 1 }], [0.5, { sx: 0.92, o: 0.75 }], [1, { sx: 1, o: 1 }]],
+});
+const tilt = (dur: number, from: number, to: number): Anim => ({
   dur,
   frames: [[0, { r: from }], [0.5, { r: to }], [1, { r: from }]],
 });
+const held = (pose: Pose): Anim => ({ dur: 3, frames: [[0, pose], [1, pose]] });
+/** Both halves of the ring always move together. */
+const ring = (anim: Anim) => ({ ringBack: anim, ringFront: anim });
 const blink: Anim = {
   dur: 3,
   frames: [[0, { sy: 1 }], [0.86, { sy: 1 }], [0.9, { sy: 0.1 }], [0.94, { sy: 1 }], [1, { sy: 1 }]],
 };
-const earTwitch: Anim = {
-  dur: 3,
-  frames: [[0, { r: 0 }], [0.4, { r: 0 }], [0.45, { r: -9 }], [0.5, { r: 2 }], [0.55, { r: 0 }], [1, { r: 0 }]],
-};
 
 const ANIMS: Record<MontyMood, Partial<Record<Part, Anim>>> = {
   idle: {
-    body: breathe,
-    head: headBob,
-    tail: tailWag(1.5, -5, 8),
-    earR: earTwitch,
+    all: float(3, 3),
+    shadow: floatShadow(3),
+    planet: breathe,
+    ...ring(tilt(3, -2, 3)),
     eyes: blink,
   },
   happy: {
-    body: breathe,
-    head: { dur: 1.5, frames: [[0, { r: -2.5 }], [0.5, { r: 3, ty: -1.5 }], [1, { r: -2.5 }]] },
-    tail: tailWag(1, -8, 12),
-    earR: earTwitch,
+    all: float(1.5, 4),
+    shadow: floatShadow(1.5),
+    ...ring(tilt(1.5, -5, 6)),
     fx: {
       dur: 1.5,
       frames: [[0, { sx: 0.85, sy: 0.85, o: 0.7 }], [0.18, { sx: 1.15, sy: 1.15, o: 1 }], [0.36, { sx: 1, sy: 1, o: 1 }], [1, { sx: 0.85, sy: 0.85, o: 0.7 }]],
@@ -132,9 +157,7 @@ const ANIMS: Record<MontyMood, Partial<Record<Part, Anim>>> = {
       dur: 1,
       frames: [[0, { sx: 1, o: 1 }], [0.12, { sx: 1.05, o: 1 }], [0.4, { sx: 0.7, o: 0.5 }], [0.68, { sx: 1.05, o: 1 }], [1, { sx: 1, o: 1 }]],
     },
-    tail: tailWag(0.5, -10, 14),
-    earL: { dur: 1, frames: [[0, { r: 0 }], [0.4, { r: 8 }], [0.7, { r: -3 }], [1, { r: 0 }]] },
-    earR: { dur: 1, frames: [[0, { r: 0 }], [0.4, { r: -8 }], [0.7, { r: 3 }], [1, { r: 0 }]] },
+    ...ring(tilt(0.5, -9, 9)),
     fx: { dur: 1, frames: [[0, { r: -4, sx: 0.95, sy: 0.95 }], [0.5, { r: 4, sx: 1.08, sy: 1.08 }], [1, { r: -4, sx: 0.95, sy: 0.95 }]] },
   },
   worried: {
@@ -142,28 +165,23 @@ const ANIMS: Record<MontyMood, Partial<Record<Part, Anim>>> = {
       dur: 3,
       frames: [[0, { tx: 0 }], [0.04, { tx: -1.2 }], [0.08, { tx: 1.2 }], [0.12, { tx: -1 }], [0.16, { tx: 0.8 }], [0.2, { tx: 0 }], [1, { tx: 0 }]],
     },
-    body: breathe,
-    head: { dur: 3, frames: [[0, { ty: 1, r: -2 }], [0.5, { ty: 1.5, r: -2.5 }], [1, { ty: 1, r: -2 }]] },
-    tail: tailWag(3, -3, 3),
-    earL: { dur: 3, frames: [[0, { r: -14 }], [1, { r: -14 }]] },
-    earR: { dur: 3, frames: [[0, { r: 14 }], [1, { r: 14 }]] },
+    planet: breathe,
+    // The ring droops when Monty is worried.
+    ...ring(held({ r: 8 })),
     eyes: blink,
     fx: { dur: 1.5, frames: [[0, { ty: -2, o: 0 }], [0.2, { ty: 0, o: 1 }], [0.8, { ty: 7, o: 1 }], [1, { ty: 9, o: 0 }]] },
   },
   sleepy: {
-    body: { dur: 3, frames: [[0, { sy: 1 }], [0.5, { sy: 1.045, sx: 0.985 }], [1, { sy: 1 }]] },
-    head: { dur: 3, frames: [[0, { ty: 2, r: -4 }], [0.5, { ty: 0.5, r: -3 }], [1, { ty: 2, r: -4 }]] },
-    tail: tailWag(3, -2, 3),
-    earL: { dur: 3, frames: [[0, { r: -6 }], [1, { r: -6 }]] },
-    earR: { dur: 3, frames: [[0, { r: 6 }], [1, { r: 6 }]] },
+    all: { dur: 3, frames: [[0, { ty: 0 }], [0.5, { ty: 2 }], [1, { ty: 0 }]] },
+    planet: { dur: 3, frames: [[0, { sy: 1 }], [0.5, { sy: 1.045, sx: 0.985 }], [1, { sy: 1 }]] },
+    ...ring(tilt(3, 9, 11)),
     fx: { dur: 3, frames: [[0, { ty: 6, tx: -3, o: 0 }], [0.25, { ty: 2, tx: -1, o: 1 }], [0.8, { ty: -6, tx: 2, o: 1 }], [1, { ty: -9, tx: 3, o: 0 }]] },
   },
   thinking: {
-    body: breathe,
-    head: { dur: 3, frames: [[0, { r: 4 }], [0.5, { r: 5.5, ty: -1 }], [1, { r: 4 }]] },
-    tail: tailWag(3, -4, 6),
+    all: float(3, 2),
+    shadow: floatShadow(3),
+    ...ring(tilt(3, -8, -4)),
     eyes: blink,
-    earL: earTwitch,
     fx: { dur: 1.5, frames: [[0, { sx: 0.96, sy: 0.96 }], [0.5, { sx: 1.05, sy: 1.05 }], [1, { sx: 0.96, sy: 0.96 }]] },
   },
 };
@@ -245,45 +263,44 @@ const C = MONTY_COLORS;
 function face(mood: MontyMood): string {
   const line = (w = 4.6) => `fill="none" stroke="${C.ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
   const stroke = line();
-  const happyEyes = `<path d="M79 99 Q88 87 97 99" ${stroke}/><path d="M119 95 Q128 83 137 95" ${stroke}/>`;
-  const openEye = (cx: number, cy: number, dx = 0, dy = 0, rx = 5.2, ry = 6.8) =>
+  const happyEyes = `<path d="M73 90 Q82 78 91 90" ${stroke}/><path d="M109 90 Q118 78 127 90" ${stroke}/>`;
+  const openEye = (cx: number, cy: number, rx = 6, ry = 7.6) =>
     `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${C.ink}"/>` +
-    `<circle cx="${cx + 1.8 + dx}" cy="${cy - 2.4 + dy}" r="1.9" fill="#fff"/>`;
+    `<circle cx="${cx + 2}" cy="${cy - 2.6}" r="2.1" fill="#fff"/>`;
   const openEyes = (dx = 0, dy = 0, rx?: number, ry?: number) =>
-    `<g class="m-eyes">${openEye(88 + dx, 96 + dy, 0, 0, rx, ry)}${openEye(128 + dx, 92 + dy, 0, 0, rx, ry)}</g>`;
+    `<g class="m-eyes">${openEye(82 + dx, 88 + dy, rx, ry)}${openEye(118 + dx, 88 + dy, rx, ry)}</g>`;
   const blush = (o: number) =>
-    `<ellipse cx="78" cy="109" rx="8" ry="4.5" fill="${C.blush}" opacity="${o}"/>` +
-    `<ellipse cx="140" cy="104" rx="8" ry="4.5" fill="${C.blush}" opacity="${o}"/>`;
-  const catMouth = `<path d="M102 108 q4 4 8 0 q4 4 8 0" ${line(3)}/>`;
+    `<ellipse cx="70" cy="102" rx="8" ry="4.5" fill="${C.blush}" opacity="${o}"/>` +
+    `<ellipse cx="130" cy="102" rx="8" ry="4.5" fill="${C.blush}" opacity="${o}"/>`;
 
   switch (mood) {
     case 'happy':
-      return happyEyes + blush(0.38);
+      return happyEyes + `<path d="M90 100 Q100 111 110 100" ${line(3.6)}/>` + blush(0.42);
     case 'celebrate':
       return (
         happyEyes +
-        blush(0.45) +
-        `<path d="M101 106 Q110 120 119 105 Z" fill="${C.ink}" stroke="${C.ink}" stroke-width="2.4" stroke-linejoin="round"/>` +
-        `<path d="M105 111.5 Q110 116 115 110.5 Q110 109 105 111.5 Z" fill="#ff7aa8"/>`
+        blush(0.5) +
+        `<path d="M89 99 Q100 117 111 99 Z" fill="${C.ink}" stroke="${C.ink}" stroke-width="2.4" stroke-linejoin="round"/>` +
+        `<path d="M94 106 Q100 111 106 106 Q100 104 94 106 Z" fill="#ff7aa8"/>`
       );
     case 'worried':
       return (
-        openEyes(0, 1, 4.8, 6.2) +
-        `<path d="M79 88 L95 79" ${line(3.2)}/><path d="M121 75 L137 83" ${line(3.2)}/>` +
-        `<path d="M100 113 q4 -3.5 8 0 q4 3.5 8 0" ${line(3)}/>` +
+        openEyes(0, 2, 5.4, 6.8) +
+        `<path d="M71 79 L89 73" ${line(3.2)}/><path d="M129 79 L111 73" ${line(3.2)}/>` +
+        `<path d="M89 107 q5.5 -4 11 0 q5.5 4 11 0" ${line(3)}/>` +
         blush(0.18)
       );
     case 'sleepy':
       return (
-        `<path d="M80 96 Q88 102.5 96 96" ${line(4)}/><path d="M120 92 Q128 98.5 136 92" ${line(4)}/>` +
+        `<path d="M74 88 Q82 95 90 88" ${line(4)}/><path d="M110 88 Q118 95 126 88" ${line(4)}/>` +
         blush(0.32) +
-        `<ellipse cx="110" cy="110" rx="3" ry="2.4" fill="${C.ink}" opacity=".85"/>`
+        `<ellipse cx="100" cy="103" rx="3" ry="2.4" fill="${C.ink}" opacity=".85"/>`
       );
     case 'thinking':
-      return openEyes(2, -2) + `<path d="M104 110 L114 108.5" ${line(3)}/>` + blush(0.22);
+      return openEyes(3, -3) + `<path d="M95 104 L106 102" ${line(3)}/>` + blush(0.22);
     case 'idle':
     default:
-      return openEyes() + catMouth + blush(0.28);
+      return openEyes() + `<path d="M93 101 Q100 107 107 101" ${line(3.4)}/>` + blush(0.3);
   }
 }
 
@@ -291,39 +308,59 @@ function fx(mood: MontyMood): string {
   const spark = `fill="none" stroke="${C.spark}" stroke-width="5.5" stroke-linecap="round"`;
   switch (mood) {
     case 'happy':
-      return `<g class="m-fx"><path d="M170 26 L164 41" ${spark}/><path d="M176 52 L189 45" ${spark}/></g>`;
+      return `<g class="m-fx"><path d="M170 22 L164 37" ${spark}/><path d="M176 46 L189 39" ${spark}/></g>`;
     case 'celebrate': {
       const bits = [
-        `<rect x="30" y="40" width="8" height="5" rx="1.5" fill="#ffb547" transform="rotate(-25 34 42)"/>`,
-        `<rect x="160" y="88" width="8" height="5" rx="1.5" fill="#29c5a6" transform="rotate(30 164 90)"/>`,
-        `<circle cx="52" cy="22" r="3.4" fill="#ff7aa8"/>`,
-        `<circle cx="182" cy="74" r="3" fill="${C.spark}"/>`,
-        `<rect x="22" y="76" width="7" height="4.5" rx="1.5" fill="${C.spark}" transform="rotate(20 25 78)"/>`,
-        `<path d="M170 26 L164 41" ${spark}/><path d="M176 52 L189 45" ${spark}/>`,
+        `<rect x="30" y="34" width="8" height="5" rx="1.5" fill="#ffb547" transform="rotate(-25 34 36)"/>`,
+        `<rect x="184" y="128" width="8" height="5" rx="1.5" fill="#29c5a6" transform="rotate(30 188 130)"/>`,
+        `<circle cx="52" cy="18" r="3.4" fill="#ff7aa8"/>`,
+        `<circle cx="150" cy="16" r="3" fill="${C.spark}"/>`,
+        `<rect x="14" y="66" width="7" height="4.5" rx="1.5" fill="${C.spark}" transform="rotate(20 17 68)"/>`,
+        `<path d="M170 22 L164 37" ${spark}/><path d="M176 46 L189 39" ${spark}/>`,
         // a coin, because this is still about money
-        `<g transform="translate(28 112)"><circle r="9" fill="#ffc94a" stroke="#e6a417" stroke-width="2"/><path d="M-3.5 -4 h7 M-3.5 -1 h7 M0 -1 v6" stroke="#b07a00" stroke-width="1.8" stroke-linecap="round"/></g>`,
+        `<g transform="translate(30 154)"><circle r="9" fill="#ffc94a" stroke="#e6a417" stroke-width="2"/><path d="M-3.5 -4 h7 M-3.5 -1 h7 M0 -1 v6" stroke="#b07a00" stroke-width="1.8" stroke-linecap="round"/></g>`,
       ];
       return `<g class="m-fx">${bits.join('')}</g>`;
     }
     case 'worried':
-      return `<g class="m-fx"><path d="M160 52 C 160 52, 153 62, 153 66.5 A 7 7 0 0 0 167 66.5 C 167 62, 160 52, 160 52 Z" fill="#9cc3ff" stroke="#6f9cf0" stroke-width="1.5"/><ellipse cx="157.5" cy="65" rx="1.6" ry="2.6" fill="#fff" opacity=".9"/></g>`;
+      return `<g class="m-fx"><path d="M160 26 C 160 26, 153 36, 153 40.5 A 7 7 0 0 0 167 40.5 C 167 36, 160 26, 160 26 Z" fill="#9cc3ff" stroke="#6f9cf0" stroke-width="1.5"/><ellipse cx="157.5" cy="39" rx="1.6" ry="2.6" fill="#fff" opacity=".9"/></g>`;
     case 'sleepy': {
       const z = (x: number, y: number, s: number, o: number) =>
         `<path d="M${x} ${y} h${s} l${-s} ${s * 1.1} h${s}" fill="none" stroke="${C.accent}" stroke-width="${2.2 + s / 10}" stroke-linecap="round" stroke-linejoin="round" opacity="${o}"/>`;
-      return `<g class="m-fx">${z(160, 56, 8, 0.6)}${z(170, 38, 11, 0.8)}${z(181, 15, 13, 1)}</g>`;
+      return `<g class="m-fx">${z(154, 40, 8, 0.6)}${z(166, 22, 11, 0.8)}${z(179, 2, 13, 1)}</g>`;
     }
     case 'thinking':
       return (
         `<g class="m-fx">` +
-        `<circle cx="160" cy="62" r="3.2" fill="#fff" stroke="${C.lavender}" stroke-width="2"/>` +
-        `<circle cx="168" cy="50" r="5" fill="#fff" stroke="${C.lavender}" stroke-width="2"/>` +
-        `<ellipse cx="180" cy="30" rx="16" ry="12" fill="#fff" stroke="${C.lavender}" stroke-width="2"/>` +
-        `<circle cx="173" cy="30" r="2.2" fill="${C.accent}"/><circle cx="180" cy="30" r="2.2" fill="${C.accent}"/><circle cx="187" cy="30" r="2.2" fill="${C.accent}"/>` +
+        `<circle cx="150" cy="52" r="3.2" fill="#fff" stroke="${C.lavender}" stroke-width="2"/>` +
+        `<circle cx="160" cy="40" r="5" fill="#fff" stroke="${C.lavender}" stroke-width="2"/>` +
+        `<ellipse cx="178" cy="22" rx="16" ry="12" fill="#fff" stroke="${C.lavender}" stroke-width="2"/>` +
+        `<circle cx="171" cy="22" r="2.2" fill="${C.accent}"/><circle cx="178" cy="22" r="2.2" fill="${C.accent}"/><circle cx="185" cy="22" r="2.2" fill="${C.accent}"/>` +
         `</g>`
       );
     default:
       return '';
   }
+}
+
+/** Half of the ring as a band: the back half (`top`) sits behind the planet, the front half over it. */
+function ringHalf(ref: (name: string) => string, top: boolean): string {
+  const d = `M${CX - RING_RX} ${CY} A${RING_RX} ${RING_RY} 0 0 ${top ? 1 : 0} ${CX + RING_RX} ${CY}`;
+  const band = `<path d="${d}" fill="none" stroke="${ref('ring')}" stroke-width="10" stroke-linecap="round"${top ? ' opacity=".8"' : ''}/>`;
+  const shine = `<path d="${d}" fill="none" stroke="#e4e6ff" stroke-width="2.4" stroke-linecap="round" opacity="${top ? 0.35 : 0.7}"/>`;
+  return `<g transform="rotate(${RING_TILT} ${CX} ${CY})">${band}${shine}${top ? '' : moons()}</g>`;
+}
+
+function moons(): string {
+  return MOONS.map(({ color, angle }) => {
+    const a = (angle * Math.PI) / 180;
+    const x = n(CX + RING_RX * Math.cos(a));
+    const y = n(CY + RING_RY * Math.sin(a));
+    return (
+      `<circle cx="${x}" cy="${y}" r="7.5" fill="${color}" stroke="#fff" stroke-width="2"/>` +
+      `<circle cx="${n(x - 2.4)}" cy="${n(y - 2.4)}" r="2" fill="#fff" opacity=".8"/>`
+    );
+  }).join('');
 }
 
 function transformAttr(part: Part, pose?: Pose): string {
@@ -342,7 +379,7 @@ export interface MontySvgOptions {
   pose?: PoseMap;
   /** Embed the keyframes so the file animates on its own (standalone .svg). */
   embedCss?: boolean;
-  /** Override the viewBox, e.g. a head crop for avatars. */
+  /** Override the viewBox, e.g. a tight crop for avatars. */
   viewBox?: string;
   /** Solid background fill, e.g. for GIFs. */
   background?: string;
@@ -350,8 +387,6 @@ export interface MontySvgOptions {
   shadow?: boolean;
   /** Draw the mood's effects (sparkles, Zs, bubble…). */
   fx?: boolean;
-  /** Draw the tail (off for tight head crops, where it shows as a stray stub). */
-  tail?: boolean;
   width?: number | string;
   height?: number | string;
   still?: boolean;
@@ -364,64 +399,35 @@ export function montySvg(opts: MontySvgOptions = {}): string {
   const pose = opts.pose;
   const viewBox = opts.viewBox ?? '0 0 200 200';
   const [vx, vy, vw, vh] = viewBox.split(/\s+/).map(Number);
-  const g = (part: Part, inner: string) => {
-    // In a frozen pose the eyes are a nested group in the face markup; patch it there instead.
-    return `<g class="${PART_CLASS[part]}"${transformAttr(part, pose?.[part])}>${inner}</g>`;
-  };
+  const g = (part: Part, inner: string) => `<g class="${PART_CLASS[part]}"${transformAttr(part, pose?.[part])}>${inner}</g>`;
   const ref = (name: string) => `url(#${id}-${name})`;
 
   let faceMarkup = face(mood);
+  // In a frozen pose the eyes are a nested group in the face markup; patch it there instead.
   if (pose?.eyes) faceMarkup = faceMarkup.replace('<g class="m-eyes">', `<g class="m-eyes"${transformAttr('eyes', pose.eyes)}>`);
   let fxMarkup = opts.fx === false ? '' : fx(mood);
   if (pose?.fx && fxMarkup) fxMarkup = fxMarkup.replace('<g class="m-fx">', `<g class="m-fx"${transformAttr('fx', pose.fx)}>`);
 
   const defs = `<defs>
-<radialGradient id="${id}-head" cx="42%" cy="34%" r="72%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#eff0ff"/><stop offset="1" stop-color="#b6bbf6"/></radialGradient>
-<radialGradient id="${id}-body" cx="50%" cy="22%" r="85%"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#e8eaff"/><stop offset="1" stop-color="#a3a9f2"/></radialGradient>
-<radialGradient id="${id}-paw" cx="45%" cy="30%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef0ff"/><stop offset="1" stop-color="#bfc3f7"/></radialGradient>
-<linearGradient id="${id}-ear" x1="0" y1="1" x2=".4" y2="0"><stop offset="0" stop-color="#8e95f4"/><stop offset="1" stop-color="#cfd4ff"/></linearGradient>
-<linearGradient id="${id}-inner" x1="0" y1="1" x2=".3" y2="0"><stop offset="0" stop-color="#4f55e6"/><stop offset="1" stop-color="#7d84f5"/></linearGradient>
-<linearGradient id="${id}-tail" gradientUnits="userSpaceOnUse" x1="36" y1="98" x2="76" y2="168"><stop offset="0" stop-color="${C.sky}"/><stop offset=".5" stop-color="#6c74f1"/><stop offset="1" stop-color="${C.deep}"/></linearGradient>
+<radialGradient id="${id}-planet" cx="40%" cy="32%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#eff0ff"/><stop offset="1" stop-color="#aab0f4"/></radialGradient>
+<linearGradient id="${id}-ring" gradientUnits="userSpaceOnUse" x1="${CX - RING_RX}" y1="0" x2="${CX + RING_RX}" y2="0"><stop offset="0" stop-color="#8e95f4"/><stop offset=".5" stop-color="${C.accent}"/><stop offset="1" stop-color="${C.deep}"/></linearGradient>
 <radialGradient id="${id}-shadow"><stop offset="0" stop-color="${C.accent}" stop-opacity=".28"/><stop offset="1" stop-color="${C.accent}" stop-opacity="0"/></radialGradient>
 </defs>`;
 
-  const tail = g(
-    'tail',
-    `<path d="M82 164 C 56 167, 45 151, 45 135 C 45 121, 39 112, 34 104" fill="none" stroke="${ref('tail')}" stroke-width="16" stroke-linecap="round"/>`,
-  );
-
-  const body = g(
-    'body',
-    `<path d="M72 172 C 63 167, 61 140, 78 128 C 91 119, 121 119, 134 128 C 149 140, 147 167, 138 172 Z" fill="${ref('body')}"/>` +
-      `<ellipse cx="92" cy="167" rx="12.5" ry="9.5" fill="${ref('paw')}" stroke="${C.accent}" stroke-opacity=".14" stroke-width="1.5"/>` +
-      `<ellipse cx="120" cy="167" rx="12.5" ry="9.5" fill="${ref('paw')}" stroke="${C.accent}" stroke-opacity=".14" stroke-width="1.5"/>`,
-  );
-
-  const earL = g(
-    'earL',
-    `<path d="M58 86 C 53 61, 57 37, 70 28 C 79 23, 93 39, 105 53 Z" fill="${ref('ear')}"/>` +
-      `<path d="M67 72 C 64 56, 67 44, 73 39 C 79 38, 88 47, 96 56 Z" fill="${ref('inner')}"/>`,
-  );
-  const earR = g(
-    'earR',
-    `<path d="M115 52 C 128 40, 141 26, 150 28 C 161 32, 165 60, 161 84 Z" fill="${ref('ear')}"/>` +
-      `<path d="M125 52 C 133 44, 142 37, 148 39 C 154 43, 156 58, 155 70 Z" fill="${ref('inner')}"/>`,
-  );
-
-  const head = g(
-    'head',
-    earL +
-      earR +
-      `<ellipse cx="108" cy="92" rx="54" ry="42" fill="${ref('head')}"/>` +
-      // soft rim light on the forehead
-      `<ellipse cx="96" cy="66" rx="22" ry="9" fill="#fff" opacity=".55"/>` +
+  const planet = g(
+    'planet',
+    `<circle cx="${CX}" cy="${CY}" r="${PLANET_R}" fill="${ref('planet')}"/>` +
+      // soft rim light and two shallow craters
+      `<path d="M60 76 A46 46 0 0 1 84 50" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8"/>` +
+      `<circle cx="134" cy="120" r="7" fill="#c6cafb" opacity=".55"/>` +
+      `<circle cx="147" cy="100" r="4" fill="#c6cafb" opacity=".5"/>` +
       faceMarkup,
   );
 
   const shadow =
     opts.shadow === false
       ? ''
-      : g('shadow', `<ellipse cx="104" cy="177" rx="54" ry="7" fill="${ref('shadow')}"/>`);
+      : g('shadow', `<ellipse cx="${CX}" cy="178" rx="52" ry="7" fill="${ref('shadow')}"/>`);
 
   const bg = opts.background ? `<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="${opts.background}"/>` : '';
   const css = opts.embedCss ? `<style>${montyCss('.monty')}</style>` : '';
@@ -434,10 +440,10 @@ export function montySvg(opts: MontySvgOptions = {}): string {
     defs +
     bg +
     shadow +
-    g('all', (opts.tail === false ? '' : tail) + body + head + fxMarkup) +
+    g('all', g('ringBack', ringHalf(ref, true)) + planet + g('ringFront', ringHalf(ref, false)) + fxMarkup) +
     `</svg>`
   );
 }
 
-/** Square crop around the head — avatars, favicons, list icons. */
-export const MONTY_HEAD_VIEWBOX = '44 16 132 132';
+/** Square crop around planet and ring — avatars, favicons, list icons. */
+export const MONTY_HEAD_VIEWBOX = '22 18 164 164';

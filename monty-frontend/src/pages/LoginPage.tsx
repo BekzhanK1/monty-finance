@@ -24,7 +24,7 @@ export function LoginPage() {
   return (
     <Center h="100dvh" p="md" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom, 0px))' }}>
       <Stack align="center" gap="xl">
-        <Monty mood="happy" size={180} label="Monty машет вам" />
+        <Monty mood="happy" size={180} label="Monty приветствует вас" />
 
         <Stack gap={6} align="center">
           <Title order={2} ta="center">Monty</Title>

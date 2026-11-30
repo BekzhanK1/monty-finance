@@ -14,7 +14,7 @@ function ensureStyles() {
 interface MontyProps {
   mood?: MontyMood;
   size?: number | string;
-  /** Head-only crop for avatars and small spots. */
+  /** Tight crop (planet and ring, no shadow or effects) for avatars and small spots. */
   head?: boolean;
   animated?: boolean;
   /** Accessible label; pass null when Monty is purely decorative next to text that says the same. */
@@ -35,7 +35,7 @@ export function Monty({ mood = 'idle', size = 96, head = false, animated = true,
         width: '100%',
         height: '100%',
         still: !animated,
-        ...(head ? { viewBox: MONTY_HEAD_VIEWBOX, shadow: false, fx: false, tail: false } : {}),
+        ...(head ? { viewBox: MONTY_HEAD_VIEWBOX, shadow: false, fx: false } : {}),
       }),
     [mood, id, animated, head],
   );

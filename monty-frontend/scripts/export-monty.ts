@@ -46,10 +46,13 @@ const avatarBg = (vb: string) => {
   );
 };
 
-/** Head-only Monty on the brand gradient, as a full square (Telegram crops avatars to a circle). */
+/**
+ * Monty on the brand gradient, as a full square. Telegram crops avatars to a circle, so the
+ * crop keeps the ring's tips inside the inscribed circle.
+ */
 function avatarSvg() {
-  const vb = '28 16 160 160';
-  const inner = montySvg({ mood: 'happy', id: 'av', viewBox: vb, shadow: false, fx: false, tail: false, still: true });
+  const vb = '-14 -18 228 228';
+  const inner = montySvg({ mood: 'happy', id: 'av', viewBox: vb, shadow: false, fx: false, still: true });
   return inner.replace(/(<svg[^>]*>)/, `$1${avatarBg(vb)}`);
 }
 
@@ -74,7 +77,7 @@ writeFileSync(join(out, 'avatar.png'), rasterize(avatarSvg(), 640).png);
 writeFileSync(join(out, 'avatar.svg'), avatarSvg());
 writeFileSync(
   join(root, 'public/favicon.svg'),
-  montySvg({ mood: 'happy', id: 'fav', viewBox: MONTY_HEAD_VIEWBOX, shadow: false, fx: false, tail: false, still: true }),
+  montySvg({ mood: 'happy', id: 'fav', viewBox: MONTY_HEAD_VIEWBOX, shadow: false, fx: false, still: true }),
 );
 writeFileSync(join(root, 'public/apple-touch-icon.png'), rasterize(avatarSvg(), 180).png);
 console.log(`monty: assets written to ${out}`);
