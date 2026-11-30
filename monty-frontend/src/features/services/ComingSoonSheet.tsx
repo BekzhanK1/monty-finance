@@ -18,7 +18,7 @@ export function ComingSoonSheet({ service, onClose }: { service: ServiceDef | nu
     >
       {service && (
         <Stack gap="md" align="center" pt="xs">
-          <Monty mood="thinking" size={132} label="Monty думает над новым сервисом" />
+          <Monty mood="thinking" size={132} label="Монти думает над новым сервисом" />
           <Stack gap={4} align="center">
             <Group gap={8}>
               <Text fw={700} fz={22}>{service.title}</Text>
@@ -27,7 +27,7 @@ export function ComingSoonSheet({ service, onClose }: { service: ServiceDef | nu
               </Box>
             </Group>
             <Text size="sm" ta="center" maw={320} style={{ color: 'var(--monty-hint)' }}>
-              {service.soonBlurb ?? 'Сервис уже в работе — скоро появится в Monty.'}
+              {service.soonBlurb ?? 'Сервис уже в работе — скоро появится в Монти.'}
             </Text>
           </Stack>
           {teasers.length > 0 && (

@@ -6,7 +6,7 @@ import { blankToNull, itemTitle, mergeDraft } from '../helpers';
 import { CATEGORIES, CATEGORY_LABELS, COLORS, COLOR_LABELS, SEASONS, SEASON_LABELS } from '../labels';
 import { useDeleteItem, useTagSuggestion, useUpdateItem } from '../queries';
 import type { ItemCategory, ItemColor, ItemDraft, Season, WardrobeItem } from '../types';
-import { useMutationFeedback } from '../useMutationFeedback';
+import { useMutationFeedback } from '../../../ui';
 import { RotatablePhoto } from './RotatablePhoto';
 
 interface ItemSheetProps {

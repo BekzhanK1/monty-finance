@@ -1,0 +1,63 @@
+import { Container, Skeleton, Stack } from '@mantine/core';
+import { IconBell } from '@tabler/icons-react';
+import { useCallback, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { haptic } from '../../lib/telegram';
+import { EmptyState, ListRow, PageHeader, Section } from '../../ui';
+import { useSecretTap } from '../deferred/secretTap';
+import { useCategories, useSettings } from '../finance/queries';
+import { CategorySections } from './components/CategorySections';
+import { CategorySheet } from './components/CategorySheet';
+import { MoneySections } from './components/MoneySections';
+import { SettingSheet } from './components/SettingSheet';
+import { useBudgetConfigs } from './queries';
+import { plannedSpending, withLimits } from './settings';
+import type { CategoryDraft, SettingKey } from './types';
+
+export function SettingsPage() {
+  const navigate = useNavigate();
+  // Five quick taps on the title open the hidden «Отложенные» screen.
+  const openDeferred = useSecretTap(useCallback(() => {
+    haptic('heavy');
+    navigate('/deferred');
+  }, [navigate]));
+  const settings = useSettings();
+  const budgets = useBudgetConfigs();
+  const categories = useCategories();
+  const [field, setField] = useState<SettingKey | null>(null);
+  const [category, setCategory] = useState<CategoryDraft | null>(null);
+  const isError = settings.isError || budgets.isError || categories.isError;
+  const rows = categories.data && budgets.data ? withLimits(categories.data, budgets.data) : null;
+
+  return (
+    <Container size="sm" pb="var(--monty-page-pb)">
+      <PageHeader title={<span onClick={openDeferred}>Настройки</span>} onBack={() => navigate('/services')} />
+      <Stack gap="lg" mt="sm">
+        <Section>
+          <ListRow leading={<IconBell size={22} style={{ color: 'var(--monty-accent)' }} />} title="Уведомления"
+            subtitle="Утренняя сводка, итоги дня, меню на завтра" chevron
+            onClick={() => navigate('/settings/notifications')} />
+        </Section>
+        {isError ? (
+          <EmptyState icon="⚠️" title="Не удалось загрузить настройки"
+            action={{ label: 'Повторить', onClick: () => { void settings.refetch(); void budgets.refetch(); void categories.refetch(); } }} />
+        ) : !settings.data || !rows ? (
+          <Stack gap="lg"><Skeleton h={170} radius="lg" /><Skeleton h={120} radius="lg" /><Skeleton h={220} radius="lg" /></Stack>
+        ) : (
+          <>
+            <MoneySections settings={settings.data} plannedSpending={plannedSpending(rows)}
+              onEdit={key => { haptic('light'); setField(key); }} />
+            <CategorySections budgets={rows}
+              onEdit={draft => { haptic('light'); setCategory(draft); }} />
+          </>
+        )}
+      </Stack>
+      {field && settings.data && (
+        <SettingSheet key={field} field={field} initial={settings.data[field] ?? ''} onClose={() => setField(null)} />
+      )}
+      {category && (
+        <CategorySheet key={category.id ?? 'new'} initial={category} onClose={() => setCategory(null)} />
+      )}
+    </Container>
+  );
+}

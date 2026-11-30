@@ -57,7 +57,7 @@ export function Layout() {
       styles={{ main: { background: 'var(--monty-bg)', minHeight: '100dvh' } }}
     >
       <AppShell.Navbar p="md" style={{ background: 'var(--monty-surface)', borderRight: '1px solid var(--monty-separator)' }}>
-        <Text fw={800} fz={22} px="sm" mb="lg" style={{ color: 'var(--monty-accent)' }}>Monty</Text>
+        <Text fw={800} fz={22} px="sm" mb="lg" style={{ color: 'var(--monty-accent)' }}>Монти</Text>
         <Stack gap={4}>
           {allTabs.map(item => {
             const active = isActive(item, pathname);

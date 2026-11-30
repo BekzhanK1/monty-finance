@@ -2,14 +2,13 @@ import { Button, Container, Group, Skeleton, Text, TextInput } from '@mantine/co
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { haptic } from '../../lib/telegram';
-import { EmptyState, PageHeader } from '../../ui';
+import { EmptyState, PageHeader, useMutationFeedback } from '../../ui';
 import { CategoryChips } from './components/CategoryChips';
 import { ItemGrid } from './components/ItemGrid';
 import { OutfitCollage } from './components/OutfitCollage';
 import { filterByCategory, MAX_OUTFIT_ITEMS, toggleId, type CategoryFilter } from './helpers';
 import { useCreateOutfit, useDeleteOutfit, useItems, useOutfits, useUpdateOutfit } from './queries';
 import type { Outfit, WardrobeItem } from './types';
-import { useMutationFeedback } from './useMutationFeedback';
 
 export function OutfitEditorPage() {
   const navigate = useNavigate();

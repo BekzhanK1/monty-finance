@@ -65,7 +65,7 @@ export function RecipesPage() {
       ) : isPending ? (
         <Skeleton h={260} radius="lg" mt="md" />
       ) : dishes.length === 0 ? (
-        <EmptyState icon="📖" title="Рецептов пока нет" description="Добавьте блюда, которые вы готовите, — с составом Monty сам соберёт список покупок."
+        <EmptyState icon="📖" title="Рецептов пока нет" description="Добавьте блюда, которые вы готовите, — с составом Монти сам соберёт список покупок."
           action={{ label: 'Добавить рецепт', onClick: () => navigate('/food/recipes/new') }} />
       ) : visible.length === 0 ? (
         <EmptyState icon="🔍" title="Ничего не найдено" />

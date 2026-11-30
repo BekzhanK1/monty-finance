@@ -1,6 +1,6 @@
-import { apiErrorMessage } from '../../lib/apiError';
-import { haptic } from '../../lib/telegram';
-import { useSnackbar } from '../../ui';
+import { apiErrorMessage } from '../lib/apiError';
+import { haptic } from '../lib/telegram';
+import { useSnackbar } from './Snackbar';
 
 /** Callbacks for `mutate`: success haptic and `onDone` only after the server confirmed; errors are shown. */
 export function useMutationFeedback(onDone: () => void) {

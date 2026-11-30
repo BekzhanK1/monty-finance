@@ -94,7 +94,7 @@ export function HomePage() {
           </Box>
           <Stack gap={0} style={{ minWidth: 0 }}>
             <Text size="xs" style={{ color: 'var(--monty-hint)' }}>{greeting()}</Text>
-            <Text fw={700} fz={18} lh={1.2} lineClamp={1}>{user?.first_name ?? 'Monty'}</Text>
+            <Text fw={700} fz={18} lh={1.2} lineClamp={1}>{user?.first_name ?? 'Монти'}</Text>
           </Stack>
         </Group>
         <ActionIcon variant="subtle" size="lg" radius="xl" aria-label="Настройки" onClick={() => navigate('/settings')}>

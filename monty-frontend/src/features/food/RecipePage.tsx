@@ -124,7 +124,7 @@ function RecipeView({ dish, initialServings }: { dish: Dish; initialServings: nu
           footer={dish.ingredients.length ? '✓ есть дома · ◐ не хватает · ○ нет' : undefined}
         >
           {dish.ingredients.length === 0 ? (
-            <EmptyState title="Состав не указан" description="Добавьте ингредиенты — и Monty сможет собрать список покупок."
+            <EmptyState title="Состав не указан" description="Добавьте ингредиенты — и Монти сможет собрать список покупок."
               action={{ label: 'Добавить', onClick: () => navigate(`/food/recipes/${dish.id}/edit`) }} />
           ) : availability.isPending ? (
             <Skeleton h={120} />

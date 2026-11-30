@@ -16,12 +16,12 @@ export const MONTY_MOODS = ['idle', 'happy', 'celebrate', 'worried', 'sleepy', '
 export type MontyMood = (typeof MONTY_MOODS)[number];
 
 export const MONTY_MOOD_LABELS: Record<MontyMood, string> = {
-  idle: 'Monty спокоен',
-  happy: 'Monty радуется',
-  celebrate: 'Monty празднует',
-  worried: 'Monty волнуется',
-  sleepy: 'Monty спит',
-  thinking: 'Monty думает',
+  idle: 'Монти спокоен',
+  happy: 'Монти радуется',
+  celebrate: 'Монти празднует',
+  worried: 'Монти волнуется',
+  sleepy: 'Монти спит',
+  thinking: 'Монти думает',
 };
 
 /** Brand palette. */

@@ -8,6 +8,7 @@ export const financeKeys = {
   dashboard: () => [...financeKeys.all, 'dashboard'] as const,
   goal: () => [...financeKeys.all, 'goal'] as const,
   settings: () => [...financeKeys.all, 'settings'] as const,
+  budgetConfigs: () => [...financeKeys.all, 'budget-configs'] as const,
   transactions: () => [...financeKeys.all, 'transactions'] as const,
   analytics: () => [...financeKeys.all, 'analytics'] as const,
   deferred: () => [...financeKeys.all, 'deferred'] as const,

@@ -34,7 +34,7 @@ export function AllServicesPage() {
         </SimpleGrid>
       </Section>
 
-      <Section title="Monty">
+      <Section title="Монти">
         <ListRow
           leading={rowIcon(<IconSettings size={18} />)}
           title="Настройки"

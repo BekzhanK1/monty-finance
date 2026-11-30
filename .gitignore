@@ -50,3 +50,4 @@ build/
 
 # Uploaded media (wardrobe photos)
 monty-backend/media/
+monty-backend/.preview/

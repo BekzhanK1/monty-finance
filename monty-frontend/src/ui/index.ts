@@ -7,3 +7,4 @@ export { Section } from './Section';
 export * from './format';
 export * from './groups';
 export { SnackbarProvider, useSnackbar } from './Snackbar';
+export { useMutationFeedback } from './useMutationFeedback';

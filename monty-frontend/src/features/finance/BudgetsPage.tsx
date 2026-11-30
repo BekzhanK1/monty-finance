@@ -63,7 +63,7 @@ export function BudgetsPage() {
             <EmptyState
               icon="🗂️"
               title="Бюджетов пока нет"
-              description="Задайте лимиты по категориям — и Monty посчитает, сколько можно тратить в день."
+              description="Задайте лимиты по категориям — и Монти посчитает, сколько можно тратить в день."
               action={{ label: 'Настроить', onClick: () => navigate('/settings') }}
             />
           )}

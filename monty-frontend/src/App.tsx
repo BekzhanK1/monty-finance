@@ -4,7 +4,7 @@ import { useAuth } from './hooks/useAuth';
 import { LoginPage } from './pages/LoginPage';
 import { HomePage } from './features/home/HomePage';
 import { AddTransactionPage } from './features/add/AddTransactionPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { SettingsPage } from './features/settings/SettingsPage';
 import { NotificationsSettingsPage } from './pages/NotificationsSettingsPage';
 import { AnalyticsPage } from './features/analytics/AnalyticsPage';
 import { HistoryPage } from './features/history/HistoryPage';
