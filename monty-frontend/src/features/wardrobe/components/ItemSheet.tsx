@@ -36,8 +36,8 @@ export function ItemSheet({ item, suggest, onClose }: ItemSheetProps) {
       <Stack gap="sm">
         <Group align="flex-start" wrap="nowrap" gap="md">
           <RotatablePhoto item={item} alt={itemTitle(draft)} />
-          <SuggestionStatus pending={suggest && suggestion.isPending} failed={suggestion.isError}
-            error={suggestion.error} />
+          {suggest && <SuggestionStatus pending={suggestion.isPending} failed={suggestion.isError}
+            error={suggestion.error} />}
         </Group>
         <TextInput label="Название" placeholder="Например, белая рубашка" maxLength={100}
           value={draft.name ?? ''} onChange={e => edit({ name: blankToNull(e.currentTarget.value) })} />

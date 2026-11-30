@@ -28,15 +28,20 @@ import { JournalHistoryPage } from './features/journal/HistoryPage';
 import { JournalEntryPage } from './features/journal/EntryPage';
 import { JournalAnalyticsPage } from './features/journal/AnalyticsPage';
 import { JournalSettingsPage } from './features/journal/SettingsPage';
-import { LoadingScreen } from './components/LoadingScreen';
+import { Center, Loader } from '@mantine/core';
 
 const WardrobePage = lazy(() => import('./features/wardrobe/WardrobePage').then(m => ({ default: m.WardrobePage })));
 const OutfitsPage = lazy(() => import('./features/wardrobe/OutfitsPage').then(m => ({ default: m.OutfitsPage })));
 const OutfitEditorPage = lazy(() =>
   import('./features/wardrobe/OutfitEditorPage').then(m => ({ default: m.OutfitEditorPage })));
 
+/** A lazily loaded screen; the app shell and tab bar stay put while its code loads. */
 function Lazy({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<LoadingScreen />}>{children}</Suspense>;
+  return (
+    <Suspense fallback={<Center h="60dvh"><Loader type="dots" /></Center>}>
+      {children}
+    </Suspense>
+  );
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {

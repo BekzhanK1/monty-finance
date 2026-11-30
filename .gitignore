@@ -51,3 +51,6 @@ build/
 # Uploaded media (wardrobe photos)
 monty-backend/media/
 monty-backend/.preview/
+
+# Playwright MCP screenshots and logs
+.playwright-mcp/
