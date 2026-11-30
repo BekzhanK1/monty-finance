@@ -173,7 +173,8 @@ def test_other_household_gets_404_everywhere(tagged, as_user):
 
 @pytest.mark.parametrize("method,path", [
     ("get", "/wardrobe/items"), ("post", "/wardrobe/items"), ("get", "/wardrobe/items/1/photo"),
-    ("post", "/wardrobe/items/1/suggest-tags"), ("get", "/wardrobe/outfits"), ("post", "/wardrobe/outfits"),
+    ("post", "/wardrobe/items/1/suggest-tags"), ("put", "/wardrobe/items/1/photo"),
+    ("get", "/wardrobe/outfits"), ("post", "/wardrobe/outfits"),
 ])
 def test_wardrobe_requires_valid_token(db, method, path):
     from app.main import app
@@ -181,3 +182,31 @@ def test_wardrobe_requires_valid_token(db, method, path):
     app.dependency_overrides.clear()
     resp = getattr(TestClient(app), method)(path, headers={"Authorization": "Bearer not-a-token"})
     assert resp.status_code == 401
+
+
+def _replace(client, item_id: int, data: bytes = PNG):
+    return client.put(f"/wardrobe/items/{item_id}/photo", files={"photo": ("r.png", data, "image/png")})
+
+
+def test_replacing_photo_serves_new_bytes_under_a_new_version(tagged, photo_dir):
+    item = _upload(tagged).json()
+    resp = _replace(tagged, item["id"])
+    assert resp.status_code == 200
+    assert resp.json()["photo_version"] != item["photo_version"]
+    photo = tagged.get(f"/wardrobe/items/{item['id']}/photo")
+    assert photo.content == PNG and photo.headers["content-type"] == "image/png"
+    assert len(_stored(photo_dir)) == 1
+
+
+def test_replacing_photo_with_non_image_keeps_the_old_one(tagged, photo_dir):
+    item_id = _upload(tagged).json()["id"]
+    assert _replace(tagged, item_id, b"<html>").status_code == 422
+    assert tagged.get(f"/wardrobe/items/{item_id}/photo").content == JPEG
+    assert len(_stored(photo_dir)) == 1
+
+
+def test_other_household_cannot_replace_photo(tagged, as_user, photo_dir):
+    item_id = _upload(tagged).json()["id"]
+    as_user(3)
+    assert _replace(tagged, item_id).status_code == 404
+    assert len(_stored(photo_dir)) == 1

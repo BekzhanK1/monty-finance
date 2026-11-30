@@ -54,6 +54,16 @@ def update_item(db: Session, *, household_id: int, user_id: int, item_id: int, d
     return item
 
 
+def replace_photo(db: Session, *, household_id: int, user_id: int, item_id: int,
+                  photo_filename: str) -> tuple[WardrobeItem, str]:
+    """Point the item at a new photo; return it with the old filename to remove after commit."""
+    item = get_item(db, household_id=household_id, user_id=user_id, item_id=item_id)
+    old_filename = item.photo_filename
+    item.photo_filename = photo_filename
+    db.flush()
+    return item, old_filename
+
+
 def delete_item(db: Session, *, household_id: int, user_id: int, item_id: int) -> str:
     """Delete the item and its outfit links; return the photo filename to remove after commit."""
     item = get_item(db, household_id=household_id, user_id=user_id, item_id=item_id)

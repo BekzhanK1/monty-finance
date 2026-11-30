@@ -13,6 +13,8 @@ export interface WardrobeItem {
   color: ItemColor | null;
   seasons: Season[];
   brand: string | null;
+  /** Changes when the photo is replaced (rotation); part of the photo cache key. */
+  photo_version: string;
   created_at: string;
   updated_at: string;
 }

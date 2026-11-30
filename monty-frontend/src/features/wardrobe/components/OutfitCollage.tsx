@@ -11,7 +11,7 @@ export function OutfitCollage({ items }: { items: WardrobeItem[] }) {
   return (
     <Box style={{ aspectRatio: '1 / 1', borderRadius: 'var(--monty-radius-row)', overflow: 'hidden', background: 'var(--monty-surface-2)' }}>
       <SimpleGrid cols={shown.length === 1 ? 1 : 2} spacing={2} verticalSpacing={2}>
-        {shown.map(item => <ItemPhoto key={item.id} itemId={item.id} alt={itemTitle(item)} radius={0} />)}
+        {shown.map(item => <ItemPhoto key={item.id} item={item} alt={itemTitle(item)} radius={0} />)}
       </SimpleGrid>
     </Box>
   );

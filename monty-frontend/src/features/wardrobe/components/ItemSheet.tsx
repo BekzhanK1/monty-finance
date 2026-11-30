@@ -7,7 +7,7 @@ import { CATEGORIES, CATEGORY_LABELS, COLORS, COLOR_LABELS, SEASONS, SEASON_LABE
 import { useDeleteItem, useTagSuggestion, useUpdateItem } from '../queries';
 import type { ItemCategory, ItemColor, ItemDraft, Season, WardrobeItem } from '../types';
 import { useMutationFeedback } from '../useMutationFeedback';
-import { ItemPhoto } from './ItemPhoto';
+import { RotatablePhoto } from './RotatablePhoto';
 
 interface ItemSheetProps {
   item: WardrobeItem;
@@ -35,7 +35,7 @@ export function ItemSheet({ item, suggest, onClose }: ItemSheetProps) {
       styles={{ body: { paddingBottom: 'calc(16px + var(--monty-safe-bottom))' } }}>
       <Stack gap="sm">
         <Group align="flex-start" wrap="nowrap" gap="md">
-          <div style={{ width: 96, flexShrink: 0 }}><ItemPhoto itemId={item.id} alt={itemTitle(draft)} /></div>
+          <RotatablePhoto item={item} alt={itemTitle(draft)} />
           <SuggestionStatus pending={suggest && suggestion.isPending} failed={suggestion.isError}
             error={suggestion.error} />
         </Group>

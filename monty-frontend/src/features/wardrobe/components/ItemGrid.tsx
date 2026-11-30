@@ -29,7 +29,7 @@ export function ItemGrid({ items, onSelect, selectedIds }: ItemGridProps) {
               outline: selected ? '3px solid var(--monty-accent)' : 'none',
               outlineOffset: 2,
             }}>
-              <ItemPhoto itemId={item.id} alt={itemTitle(item)} />
+              <ItemPhoto item={item} alt={itemTitle(item)} />
             </Box>
             {selected && <SelectedMark />}
             <Text size="xs" mt={4} lineClamp={1} style={{ color: 'var(--monty-subtitle)' }}>{itemTitle(item)}</Text>

@@ -24,3 +24,8 @@ class WardrobeItem(Base):
     brand = Column(String(60), nullable=True)
     created_at = Column(DateTime, nullable=False, default=now_utc)
     updated_at = Column(DateTime, nullable=False, default=now_utc, onupdate=now_utc)
+
+    @property
+    def photo_version(self) -> str:
+        """Changes whenever the photo file is replaced, so clients can drop cached copies."""
+        return self.photo_filename.split(".", 1)[0]

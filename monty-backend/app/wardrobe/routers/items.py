@@ -1,5 +1,8 @@
 """Wardrobe items: upload a photo, get AI tag suggestions, confirm tags."""
 
+from collections.abc import Callable
+from typing import TypeVar
+
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
@@ -15,6 +18,8 @@ from app.wardrobe.services.tagging import Tagger
 
 router = APIRouter(prefix="/items")
 
+T = TypeVar("T")
+
 
 def _read_photo(photo: UploadFile) -> bytes:
     data = photo.file.read(MAX_PHOTO_BYTES + 1)
@@ -23,6 +28,20 @@ def _read_photo(photo: UploadFile) -> bytes:
     if not data:
         raise InvalidInputError("Пустой файл.")
     return data
+
+
+def _store_and_commit(db: Session, store: PhotoStore, photo: UploadFile, write: Callable[[str], T]) -> T:
+    """Save the file, run the DB write with its name and commit; drop the file if anything fails."""
+    filename = store.save(_read_photo(photo))
+    committed = False
+    try:
+        result = write(filename)
+        db.commit()
+        committed = True
+    finally:
+        if not committed:
+            store.delete(filename)
+    return result
 
 
 @router.get("", response_model=list[ItemResponse])
@@ -34,16 +53,17 @@ def list_items(limit: int = Query(DEFAULT_LIST_LIMIT, ge=1, le=MAX_LIST_LIMIT),
 @router.post("", response_model=ItemResponse, status_code=status.HTTP_201_CREATED)
 def create_item(photo: UploadFile = File(...), owner: Owner = Depends(get_owner),
                 db: Session = Depends(get_db), store: PhotoStore = Depends(get_photo_store)):
-    filename = store.save(_read_photo(photo))
-    committed = False
-    try:
-        item = items.create_item(db, household_id=owner.household_id, user_id=owner.user_id,
-                                 photo_filename=filename)
-        db.commit()
-        committed = True
-    finally:
-        if not committed:
-            store.delete(filename)
+    return _store_and_commit(db, store, photo, lambda filename: items.create_item(
+        db, household_id=owner.household_id, user_id=owner.user_id, photo_filename=filename))
+
+
+@router.put("/{item_id}/photo", response_model=ItemResponse)
+def replace_photo(item_id: int, photo: UploadFile = File(...), owner: Owner = Depends(get_owner),
+                  db: Session = Depends(get_db), store: PhotoStore = Depends(get_photo_store)):
+    """Swap the photo (e.g. the client rotated it). The new file gets a new name and version."""
+    item, old_filename = _store_and_commit(db, store, photo, lambda filename: items.replace_photo(
+        db, household_id=owner.household_id, user_id=owner.user_id, item_id=item_id, photo_filename=filename))
+    store.delete(old_filename)
     return item
 
 
@@ -68,6 +88,7 @@ def delete_item(item_id: int, owner: Owner = Depends(get_owner), db: Session = D
             responses={200: {"content": {"image/jpeg": {}, "image/png": {}, "image/webp": {}}}})
 def get_photo(item_id: int, owner: Owner = Depends(get_owner), db: Session = Depends(get_db),
               store: PhotoStore = Depends(get_photo_store)):
+    # Clients add `?v=<photo_version>` to bust their HTTP cache; FastAPI ignores it here.
     item = items.get_item(db, household_id=owner.household_id, user_id=owner.user_id, item_id=item_id)
     return Response(content=store.read(item.photo_filename), media_type=media_type(item.photo_filename),
                     headers={"Cache-Control": "private, max-age=86400"})

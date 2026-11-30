@@ -3,7 +3,7 @@ import { categoryCounts, filterByCategory, itemTitle, mergeDraft, toggleId } fro
 import type { TagSuggestion, WardrobeItem } from './types';
 
 const blank: WardrobeItem = {
-  id: 1, name: null, category: 'other', color: null, seasons: [], brand: null,
+  id: 1, name: null, category: 'other', color: null, seasons: [], brand: null, photo_version: 'a1',
   created_at: '2026-11-29T10:00:00', updated_at: '2026-11-29T10:00:00',
 };
 const guess: TagSuggestion = { name: 'Белая рубашка', category: 'top', color: 'white', seasons: ['summer'] };

@@ -18,6 +18,7 @@ class ItemResponse(BaseModel):
     color: ItemColor | None
     seasons: list[Season]
     brand: str | None
+    photo_version: str
     created_at: datetime
     updated_at: datetime
 
