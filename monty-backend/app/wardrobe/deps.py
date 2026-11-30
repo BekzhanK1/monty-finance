@@ -31,6 +31,10 @@ def get_photo_store() -> PhotoStore:
     return PhotoStore(Path(settings.MEDIA_DIR) / "wardrobe")
 
 
+def get_cutout_enabled() -> bool:
+    return settings.WARDROBE_CUTOUT_ENABLED
+
+
 def get_tagger() -> Tagger:
     return OpenAITagger(get_openai_client())
 

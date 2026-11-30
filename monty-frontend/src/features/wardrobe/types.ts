@@ -6,6 +6,9 @@ export type ItemColor =
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
+/** Background removal: queued, cut out, failed, or the owner chose the original. */
+export type CutoutState = 'pending' | 'done' | 'failed' | 'off';
+
 export interface WardrobeItem {
   id: number;
   name: string | null;
@@ -15,6 +18,7 @@ export interface WardrobeItem {
   brand: string | null;
   /** Changes when the photo is replaced (rotation); part of the photo cache key. */
   photo_version: string;
+  cutout: CutoutState;
   created_at: string;
   updated_at: string;
 }

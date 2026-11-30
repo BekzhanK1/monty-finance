@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.wardrobe.constants import ItemCategory, ItemColor, Season
+from app.wardrobe.constants import CutoutState, ItemCategory, ItemColor, Season
 
 
 def _unique_seasons(value: list[Season] | None) -> list[Season] | None:
@@ -19,6 +19,7 @@ class ItemResponse(BaseModel):
     seasons: list[Season]
     brand: str | None
     photo_version: str
+    cutout: CutoutState = Field(validation_alias="cutout_state")
     created_at: datetime
     updated_at: datetime
 
@@ -45,6 +46,12 @@ class ItemUpdate(BaseModel):
     @classmethod
     def _blank_to_none(cls, value: str | None) -> str | None:
         return (value.strip() or None) if value is not None else None
+
+
+class CutoutUpdate(BaseModel):
+    """`true` queues background removal (again); `false` goes back to the original photo."""
+
+    enabled: bool
 
 
 class TagSuggestion(BaseModel):

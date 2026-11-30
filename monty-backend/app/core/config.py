@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # Uploaded photos (wardrobe). Relative paths resolve from the working dir: /app in Docker,
     # which is bind-mounted from the host, so files survive container rebuilds.
     MEDIA_DIR: str = "media"
+    # Background removal for wardrobe photos (CPU, ~300 MB RAM while running). Off = originals only.
+    WARDROBE_CUTOUT_ENABLED: bool = True
     
     class Config:
         env_file = ".env"

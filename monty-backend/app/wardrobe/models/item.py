@@ -4,7 +4,7 @@ from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, Strin
 
 from app.core.clock import now_utc
 from app.core.config import Base
-from app.wardrobe.constants import ItemCategory
+from app.wardrobe.constants import CutoutState, ItemCategory
 
 
 class WardrobeItem(Base):
@@ -16,7 +16,10 @@ class WardrobeItem(Base):
     id = Column(Integer, primary_key=True)
     household_id = Column(Integer, nullable=False, index=True)
     owner_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    # What clients see: the cut-out PNG when cutout_state is DONE, otherwise the original.
     photo_filename = Column(String(64), nullable=False)
+    original_filename = Column(String(64), nullable=False)
+    cutout_state = Column(String(10), nullable=False, default=CutoutState.PENDING.value, index=True)
     name = Column(String(100), nullable=True)
     category = Column(String(20), nullable=False, default=ItemCategory.OTHER.value)
     color = Column(String(20), nullable=True)

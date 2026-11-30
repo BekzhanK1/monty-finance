@@ -18,6 +18,7 @@ from app.core.migrations import run_migrations
 from app.finance.services.scheduler import scheduler, setup_scheduler
 from app.food.router import router as food_router
 from app.journal.router import router as journal_router
+from app.wardrobe.jobs import register_jobs as register_wardrobe_jobs
 from app.wardrobe.router import router as wardrobe_router
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,6 +30,7 @@ async def lifespan(app: FastAPI):
     run_migrations()
 
     setup_scheduler()
+    register_wardrobe_jobs(scheduler)
     scheduler.start()
 
     yield

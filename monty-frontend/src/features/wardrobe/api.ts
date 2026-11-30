@@ -27,10 +27,8 @@ export const wardrobeApi = {
   // `v` makes a replaced photo a new URL, so the browser's HTTP cache never serves the old one.
   photo: async (id: number, version: string) =>
     (await api.get<Blob>(`/wardrobe/items/${id}/photo`, { params: { v: version }, responseType: 'blob' })).data,
-  replacePhoto: async (id: number, photo: Blob) => {
-    const { data } = await api.put<WardrobeItem>(`/wardrobe/items/${id}/photo`, photoForm(photo), MULTIPART);
-    return data;
-  },
+  rotate: (id: number) => post<WardrobeItem>(`/wardrobe/items/${id}/rotate`),
+  setCutout: (id: number, enabled: boolean) => post<WardrobeItem>(`/wardrobe/items/${id}/cutout`, { enabled }),
   suggestTags: (id: number) => post<TagSuggestion>(`/wardrobe/items/${id}/suggest-tags`),
   outfits: () => get<Outfit[]>('/wardrobe/outfits'),
   createOutfit: (body: OutfitInput) => post<Outfit>('/wardrobe/outfits', body),

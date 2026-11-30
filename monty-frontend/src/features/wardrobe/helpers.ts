@@ -36,6 +36,11 @@ export function mergeDraft(item: WardrobeItem, suggestion: TagSuggestion | undef
   };
 }
 
+/** Items still waiting for background removal — the list refreshes until they are done. */
+export function hasPendingCutouts(items: Pick<WardrobeItem, 'cutout'>[] | undefined): boolean {
+  return (items ?? []).some(i => i.cutout === 'pending');
+}
+
 export function toggleId(ids: number[], id: number): number[] {
   return ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id];
 }

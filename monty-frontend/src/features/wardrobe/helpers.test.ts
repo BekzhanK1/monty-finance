@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { categoryCounts, filterByCategory, itemTitle, mergeDraft, toggleId } from './helpers';
+import { categoryCounts, filterByCategory, hasPendingCutouts, itemTitle, mergeDraft, toggleId } from './helpers';
 import type { TagSuggestion, WardrobeItem } from './types';
 
 const blank: WardrobeItem = {
-  id: 1, name: null, category: 'other', color: null, seasons: [], brand: null, photo_version: 'a1',
+  id: 1, name: null, category: 'other', color: null, seasons: [], brand: null, photo_version: 'a1', cutout: 'done',
   created_at: '2026-11-29T10:00:00', updated_at: '2026-11-29T10:00:00',
 };
 const guess: TagSuggestion = { name: 'Белая рубашка', category: 'top', color: 'white', seasons: ['summer'] };
@@ -50,4 +50,10 @@ it('itemTitle falls back to the category name', () => {
 it('toggleId adds to the end and removes', () => {
   expect(toggleId([3, 1], 2)).toEqual([3, 1, 2]);
   expect(toggleId([3, 1, 2], 1)).toEqual([3, 2]);
+});
+
+it('hasPendingCutouts keeps polling only while something is queued', () => {
+  expect(hasPendingCutouts([{ cutout: 'done' }, { cutout: 'pending' }])).toBe(true);
+  expect(hasPendingCutouts([{ cutout: 'done' }, { cutout: 'off' }, { cutout: 'failed' }])).toBe(false);
+  expect(hasPendingCutouts(undefined)).toBe(false);
 });

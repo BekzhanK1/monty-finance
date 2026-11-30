@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wardrobeApi } from './api';
-import { blobToDataUrl, rotateClockwise } from './image';
+import { hasPendingCutouts } from './helpers';
+import { blobToDataUrl } from './image';
 import type { ItemDraft, OutfitInput, WardrobeItem } from './types';
 
 export const wardrobeKeys = {
@@ -12,8 +13,14 @@ export const wardrobeKeys = {
 };
 
 const PHOTO_CACHE_MS = 30 * 60_000;
+/** How often the list refreshes while some photos are still being cut out. */
+const CUTOUT_POLL_MS = 3_000;
 
-export const useItems = () => useQuery({ queryKey: wardrobeKeys.items(), queryFn: wardrobeApi.items });
+export const useItems = () => useQuery({
+  queryKey: wardrobeKeys.items(),
+  queryFn: wardrobeApi.items,
+  refetchInterval: query => (hasPendingCutouts(query.state.data) ? CUTOUT_POLL_MS : false),
+});
 
 export const useOutfits = () => useQuery({ queryKey: wardrobeKeys.outfits(), queryFn: wardrobeApi.outfits });
 
@@ -59,11 +66,17 @@ export const useUpdateItem = () =>
 
 export const useDeleteItem = () => useItemsAndOutfitsMutation(wardrobeApi.deleteItem);
 
-/** Rotate 90° clockwise in the browser and upload the result as the item's new photo. */
-export const useRotatePhoto = () => useItemsAndOutfitsMutation(async (item: Pick<WardrobeItem, 'id' | 'photo_version'>) => {
-  const rotated = await rotateClockwise(await wardrobeApi.photo(item.id, item.photo_version));
-  return wardrobeApi.replacePhoto(item.id, rotated);
-});
+/** Rotate 90° clockwise on the server — the original and the cut-out turn together. */
+export const useRotatePhoto = () => useItemsAndOutfitsMutation(wardrobeApi.rotate);
+
+export const useSetCutout = () =>
+  useItemsAndOutfitsMutation(({ id, enabled }: { id: number; enabled: boolean }) => wardrobeApi.setCutout(id, enabled));
+
+/** The freshest copy of an item from the list cache (a sheet keeps the item it was opened with). */
+export function useLiveItem(item: WardrobeItem): WardrobeItem {
+  const { data } = useItems();
+  return data?.find(i => i.id === item.id) ?? item;
+}
 
 function useOutfitMutation<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {
   const queryClient = useQueryClient();

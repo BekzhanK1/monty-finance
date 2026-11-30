@@ -1,9 +1,12 @@
+from io import BytesIO
+
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.core.rate_limit import RateLimiter
 from app.finance.models import User
-from app.wardrobe.deps import get_photo_store, get_tag_limiter, get_tagger
+from app.wardrobe.deps import get_cutout_enabled, get_photo_store, get_tag_limiter, get_tagger
 from app.wardrobe.schemas import TagSuggestion
 from app.wardrobe.services.photos import PhotoStore
 
@@ -173,7 +176,8 @@ def test_other_household_gets_404_everywhere(tagged, as_user):
 
 @pytest.mark.parametrize("method,path", [
     ("get", "/wardrobe/items"), ("post", "/wardrobe/items"), ("get", "/wardrobe/items/1/photo"),
-    ("post", "/wardrobe/items/1/suggest-tags"), ("put", "/wardrobe/items/1/photo"),
+    ("post", "/wardrobe/items/1/suggest-tags"), ("post", "/wardrobe/items/1/rotate"),
+    ("post", "/wardrobe/items/1/cutout"),
     ("get", "/wardrobe/outfits"), ("post", "/wardrobe/outfits"),
 ])
 def test_wardrobe_requires_valid_token(db, method, path):
@@ -184,29 +188,85 @@ def test_wardrobe_requires_valid_token(db, method, path):
     assert resp.status_code == 401
 
 
-def _replace(client, item_id: int, data: bytes = PNG):
-    return client.put(f"/wardrobe/items/{item_id}/photo", files={"photo": ("r.png", data, "image/png")})
+def _image(width: int = 40, height: int = 20) -> bytes:
+    """A real PNG: left half red, right half blue, so rotation is observable."""
+    img = Image.new("RGB", (width, height), "blue")
+    img.paste("red", (0, 0, width // 2, height))
+    out = BytesIO()
+    img.save(out, format="PNG")
+    return out.getvalue()
 
 
-def test_replacing_photo_serves_new_bytes_under_a_new_version(tagged, photo_dir):
-    item = _upload(tagged).json()
-    resp = _replace(tagged, item["id"])
+def _size(data: bytes) -> tuple[int, int]:
+    return Image.open(BytesIO(data)).size
+
+
+def test_new_items_join_the_cutout_queue(tagged):
+    assert _upload(tagged).json()["cutout"] == "pending"
+
+
+def test_new_items_skip_the_queue_when_cutout_is_disabled(tagged):
+    from app.main import app
+
+    app.dependency_overrides[get_cutout_enabled] = lambda: False
+    item_id = _upload(tagged).json()["id"]
+    assert tagged.get("/wardrobe/items").json()[0]["cutout"] == "off"
+    assert tagged.post(f"/wardrobe/items/{item_id}/cutout", json={"enabled": True}).status_code == 422
+
+
+def test_rotating_turns_the_photo_clockwise_under_a_new_version(tagged, photo_dir):
+    item = _upload(tagged, _image(), "x.png").json()
+    resp = tagged.post(f"/wardrobe/items/{item['id']}/rotate")
     assert resp.status_code == 200
     assert resp.json()["photo_version"] != item["photo_version"]
-    photo = tagged.get(f"/wardrobe/items/{item['id']}/photo")
-    assert photo.content == PNG and photo.headers["content-type"] == "image/png"
+    photo = Image.open(BytesIO(tagged.get(f"/wardrobe/items/{item['id']}/photo").content)).convert("RGB")
+    assert photo.size == (20, 40)
+    assert photo.getpixel((10, 5)) == (255, 0, 0)  # the left half is now on top
     assert len(_stored(photo_dir)) == 1
 
 
-def test_replacing_photo_with_non_image_keeps_the_old_one(tagged, photo_dir):
+def test_rotating_a_cut_out_item_turns_both_files(tagged, db, store, photo_dir):
+    from app.wardrobe.models import WardrobeItem
+
+    item_id = _upload(tagged, _image(), "x.png").json()["id"]
+    item = db.get(WardrobeItem, item_id)
+    item.photo_filename, item.cutout_state = store.save(_image(30, 10)), "done"
+    db.commit()
+    tagged.post(f"/wardrobe/items/{item_id}/rotate")
+    db.refresh(item)
+    assert _size(store.read(item.photo_filename)) == (10, 30)
+    assert _size(store.read(item.original_filename)) == (20, 40)
+    assert len(_stored(photo_dir)) == 2
+
+
+def test_turning_cutout_off_shows_the_original_and_deletes_the_cutout(tagged, db, store, photo_dir):
+    from app.wardrobe.models import WardrobeItem
+
     item_id = _upload(tagged).json()["id"]
-    assert _replace(tagged, item_id, b"<html>").status_code == 422
+    item = db.get(WardrobeItem, item_id)
+    item.photo_filename, item.cutout_state = store.save(PNG), "done"
+    db.commit()
+    resp = tagged.post(f"/wardrobe/items/{item_id}/cutout", json={"enabled": False})
+    assert resp.json()["cutout"] == "off"
     assert tagged.get(f"/wardrobe/items/{item_id}/photo").content == JPEG
     assert len(_stored(photo_dir)) == 1
+    assert tagged.post(f"/wardrobe/items/{item_id}/cutout", json={"enabled": True}).json()["cutout"] == "pending"
 
 
-def test_other_household_cannot_replace_photo(tagged, as_user, photo_dir):
+def test_deleting_an_item_removes_original_and_cutout(tagged, db, store, photo_dir):
+    from app.wardrobe.models import WardrobeItem
+
     item_id = _upload(tagged).json()["id"]
+    item = db.get(WardrobeItem, item_id)
+    item.photo_filename = store.save(PNG)
+    db.commit()
+    assert tagged.delete(f"/wardrobe/items/{item_id}").status_code == 204
+    assert _stored(photo_dir) == []
+
+
+def test_other_household_cannot_rotate_or_toggle_cutout(tagged, as_user, photo_dir):
+    item_id = _upload(tagged, _image(), "x.png").json()["id"]
     as_user(3)
-    assert _replace(tagged, item_id).status_code == 404
+    assert tagged.post(f"/wardrobe/items/{item_id}/rotate").status_code == 404
+    assert tagged.post(f"/wardrobe/items/{item_id}/cutout", json={"enabled": False}).status_code == 404
     assert len(_stored(photo_dir)) == 1

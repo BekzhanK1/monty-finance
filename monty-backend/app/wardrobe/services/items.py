@@ -5,7 +5,7 @@ from enum import Enum
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError
-from app.wardrobe.constants import ItemCategory
+from app.wardrobe.constants import CutoutState, ItemCategory
 from app.wardrobe.models import WardrobeItem, WardrobeOutfitItem
 from app.wardrobe.schemas import ItemUpdate
 
@@ -33,9 +33,12 @@ def get_item(db: Session, *, household_id: int, user_id: int, item_id: int) -> W
     return item
 
 
-def create_item(db: Session, *, household_id: int, user_id: int, photo_filename: str) -> WardrobeItem:
+def create_item(db: Session, *, household_id: int, user_id: int, photo_filename: str,
+                cutout: bool) -> WardrobeItem:
+    """A new item shows its original photo; with `cutout` it also joins the cutout queue."""
     item = WardrobeItem(household_id=household_id, owner_user_id=user_id, photo_filename=photo_filename,
-                        category=ItemCategory.OTHER.value, seasons=[])
+                        original_filename=photo_filename, category=ItemCategory.OTHER.value, seasons=[],
+                        cutout_state=(CutoutState.PENDING if cutout else CutoutState.OFF).value)
     db.add(item)
     db.flush()
     return item
@@ -54,21 +57,41 @@ def update_item(db: Session, *, household_id: int, user_id: int, item_id: int, d
     return item
 
 
-def replace_photo(db: Session, *, household_id: int, user_id: int, item_id: int,
-                  photo_filename: str) -> tuple[WardrobeItem, str]:
-    """Point the item at a new photo; return it with the old filename to remove after commit."""
+def photo_files(item: WardrobeItem) -> list[str]:
+    """Every file the item owns (the cut-out and the original may be the same file)."""
+    return list(dict.fromkeys([item.photo_filename, item.original_filename]))
+
+
+def set_cutout(db: Session, *, household_id: int, user_id: int, item_id: int,
+               enabled: bool) -> tuple[WardrobeItem, list[str]]:
+    """Queue background removal, or go back to the original. Returns files to delete after commit."""
     item = get_item(db, household_id=household_id, user_id=user_id, item_id=item_id)
-    old_filename = item.photo_filename
-    item.photo_filename = photo_filename
+    unused: list[str] = []
+    if enabled:
+        item.cutout_state = CutoutState.PENDING.value
+    else:
+        if item.photo_filename != item.original_filename:
+            unused.append(item.photo_filename)
+        item.photo_filename = item.original_filename
+        item.cutout_state = CutoutState.OFF.value
     db.flush()
-    return item, old_filename
+    return item, unused
 
 
-def delete_item(db: Session, *, household_id: int, user_id: int, item_id: int) -> str:
-    """Delete the item and its outfit links; return the photo filename to remove after commit."""
+def swap_photos(db: Session, item: WardrobeItem, *, original: str, photo: str) -> list[str]:
+    """Point the item at new files (e.g. rotated); returns the old ones to delete after commit."""
+    old = photo_files(item)
+    item.original_filename = original
+    item.photo_filename = photo
+    db.flush()
+    return [f for f in old if f not in (original, photo)]
+
+
+def delete_item(db: Session, *, household_id: int, user_id: int, item_id: int) -> list[str]:
+    """Delete the item and its outfit links; return its files to remove after commit."""
     item = get_item(db, household_id=household_id, user_id=user_id, item_id=item_id)
-    filename = item.photo_filename
+    files = photo_files(item)
     db.query(WardrobeOutfitItem).filter(WardrobeOutfitItem.item_id == item.id).delete()
     db.delete(item)
     db.flush()
-    return filename
+    return files

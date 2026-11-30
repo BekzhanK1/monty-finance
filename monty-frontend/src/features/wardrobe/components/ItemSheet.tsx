@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { apiErrorMessage } from '../../../lib/apiError';
 import { blankToNull, itemTitle, mergeDraft } from '../helpers';
 import { CATEGORIES, CATEGORY_LABELS, COLORS, COLOR_LABELS, SEASONS, SEASON_LABELS } from '../labels';
-import { useDeleteItem, useTagSuggestion, useUpdateItem } from '../queries';
+import { useDeleteItem, useLiveItem, useTagSuggestion, useUpdateItem } from '../queries';
 import type { ItemCategory, ItemColor, ItemDraft, Season, WardrobeItem } from '../types';
 import { useMutationFeedback } from '../../../ui';
+import { CutoutControl } from './CutoutControl';
 import { RotatablePhoto } from './RotatablePhoto';
 
 interface ItemSheetProps {
@@ -21,6 +22,8 @@ const colorOptions = COLORS.map(c => ({ value: c, label: COLOR_LABELS[c] }));
 
 /** Mount with `key={item.id}` so edits reset per item. */
 export function ItemSheet({ item, suggest, onClose }: ItemSheetProps) {
+  // Rotation and background removal change the photo while the sheet is open.
+  const live = useLiveItem(item);
   const suggestion = useTagSuggestion(item.id, suggest);
   const [edits, setEdits] = useState<Partial<ItemDraft>>({});
   const draft = mergeDraft(item, suggestion.data, edits);
@@ -35,9 +38,12 @@ export function ItemSheet({ item, suggest, onClose }: ItemSheetProps) {
       styles={{ body: { paddingBottom: 'calc(16px + var(--monty-safe-bottom))' } }}>
       <Stack gap="sm">
         <Group align="flex-start" wrap="nowrap" gap="md">
-          <RotatablePhoto item={item} alt={itemTitle(draft)} />
-          {suggest && <SuggestionStatus pending={suggestion.isPending} failed={suggestion.isError}
-            error={suggestion.error} />}
+          <RotatablePhoto item={live} alt={itemTitle(draft)} />
+          <Stack gap={6} style={{ minWidth: 0 }}>
+            {suggest && <SuggestionStatus pending={suggestion.isPending} failed={suggestion.isError}
+              error={suggestion.error} />}
+            <CutoutControl item={live} />
+          </Stack>
         </Group>
         <TextInput label="Название" placeholder="Например, белая рубашка" maxLength={100}
           value={draft.name ?? ''} onChange={e => edit({ name: blankToNull(e.currentTarget.value) })} />

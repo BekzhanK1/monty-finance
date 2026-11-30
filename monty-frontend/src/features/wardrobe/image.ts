@@ -27,23 +27,6 @@ export async function prepareUpload(file: File): Promise<Blob> {
   return (await toJpeg(canvas)) ?? file;
 }
 
-/** The same picture turned a quarter clockwise. Throws if the browser cannot decode or encode it. */
-export async function rotateClockwise(image: Blob): Promise<Blob> {
-  const bitmap = await createImageBitmap(image, { imageOrientation: 'from-image' });
-  const canvas = document.createElement('canvas');
-  canvas.width = bitmap.height;
-  canvas.height = bitmap.width;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('canvas 2d is unavailable');
-  context.translate(canvas.width, 0);
-  context.rotate(Math.PI / 2);
-  context.drawImage(bitmap, 0, 0);
-  bitmap.close();
-  const blob = await toJpeg(canvas);
-  if (!blob) throw new Error('jpeg encoding failed');
-  return blob;
-}
-
 function toJpeg(canvas: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
 }
