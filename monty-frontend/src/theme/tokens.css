@@ -1,23 +1,58 @@
 /*
- * Monty design tokens.
+ * Monty design tokens — "paper and pencil".
  *
- * Inside Telegram, telegram-web-app.js sets --tg-theme-* on :root for the user's
- * current theme, so every token prefers those. Outside Telegram the fallbacks
- * below give an iOS-like light/dark palette keyed off Mantine's color scheme.
+ * Warm paper grounds, graphite ink and one persimmon accent. The palette is our own:
+ * inside Telegram only the light/dark scheme is taken from the user's theme (Mantine's
+ * data-mantine-color-scheme), not Telegram's colors, so the paper look survives every theme.
+ * Telegram's header and background are painted with --monty-bg (lib/useTelegramUi.ts).
  */
 
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/lora-cyrillic-ext-600-normal.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/lora-cyrillic-600-normal.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/lora-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
-  --fb-bg: #f2f2f7;
-  --fb-surface: #ffffff;
-  --fb-surface-2: #f2f2f7;
-  --fb-text: #000000;
-  --fb-hint: #8e8e93;
-  --fb-accent: #5b5bd6;
-  --fb-accent-text: #ffffff;
-  --fb-link: #5b5bd6;
-  --fb-separator: rgba(60, 60, 67, 0.12);
-  --fb-destructive: #e5484d;
-  --fb-header: #f2f2f7;
+  --monty-bg: #f3eee4;
+  --monty-surface: #fbf8f1;
+  --monty-surface-2: #ece5d8;
+  --monty-text: #29241f;
+  --monty-hint: #6f655a;
+  --monty-accent: #c4572e;
+  --monty-accent-text: #ffffff;
+  --monty-accent-soft: #f2dfd2;
+  --monty-destructive: #b3261e;
+  /* Graphite for hand-drawn strokes (frames, rings, dividers). */
+  --monty-pencil: #4a4239;
+  --monty-separator: rgba(74, 66, 57, 0.18);
+
+  --monty-income: #2f7a4b;
+  --monty-savings: #35609a;
+  --monty-warning: #b4600f;
+
   --monty-segment-indicator: var(--monty-surface);
   /* Mantine's size="auto" drawers point at this variable without defining it, which made every
      bottom sheet fall back to full screen height. */
@@ -42,18 +77,23 @@
 }
 
 :root[data-mantine-color-scheme='dark'] {
-  --fb-bg: #000000;
-  --fb-surface: #1c1c1e;
-  --fb-surface-2: #2c2c2e;
-  --fb-text: #ffffff;
-  --fb-hint: #8e8e93;
-  --fb-accent: #8e8cf0;
-  --fb-accent-text: #ffffff;
-  --fb-link: #8e8cf0;
-  --fb-separator: rgba(84, 84, 88, 0.45);
-  --fb-destructive: #ff6369;
-  --fb-header: #000000;
-  --monty-segment-indicator: color-mix(in srgb, var(--monty-text) 24%, var(--monty-surface));
+  --monty-bg: #1a1815;
+  --monty-surface: #24211d;
+  --monty-surface-2: #2e2a25;
+  --monty-text: #efe8dc;
+  --monty-hint: #a39888;
+  --monty-accent: #e58b5e;
+  --monty-accent-text: #1a1815;
+  --monty-accent-soft: #3e2a20;
+  --monty-destructive: #f2796b;
+  --monty-pencil: #b3a999;
+  --monty-separator: rgba(217, 207, 191, 0.16);
+
+  --monty-income: #7cc497;
+  --monty-savings: #8fb2e3;
+  --monty-warning: #e9a15a;
+
+  --monty-segment-indicator: var(--monty-surface-2);
 
   /* Dark steps of the same hues, validated against #1c1c1e. */
   --viz-1: #3987e5;
@@ -72,26 +112,11 @@
 }
 
 :root {
-  --monty-bg: var(--tg-theme-secondary-bg-color, var(--fb-bg));
-  --monty-surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, var(--fb-surface)));
-  --monty-surface-2: color-mix(in srgb, var(--monty-text) 6%, var(--monty-surface));
-  --monty-text: var(--tg-theme-text-color, var(--fb-text));
-  --monty-hint: var(--tg-theme-hint-color, var(--fb-hint));
-  --monty-subtitle: var(--tg-theme-subtitle-text-color, var(--monty-hint));
-  --monty-accent: var(--tg-theme-button-color, var(--fb-accent));
-  --monty-accent-text: var(--tg-theme-button-text-color, var(--fb-accent-text));
-  --monty-accent-soft: color-mix(in srgb, var(--monty-accent) 14%, transparent);
-  --monty-link: var(--tg-theme-link-color, var(--fb-link));
-  --monty-separator: var(--tg-theme-section-separator-color, var(--fb-separator));
-  --monty-destructive: var(--tg-theme-destructive-text-color, var(--fb-destructive));
-  --monty-section-header: var(--tg-theme-section-header-text-color, var(--monty-hint));
-
-  /* Money semantics: fixed hues that read on any Telegram theme. */
-  --monty-income: #12a594;
+  --monty-subtitle: var(--monty-hint);
+  --monty-link: var(--monty-accent);
+  --monty-section-header: var(--monty-text);
   --monty-expense: var(--monty-text);
   --monty-negative: var(--monty-destructive);
-  --monty-savings: #3e63dd;
-  --monty-warning: #f76b15;
   /* Budget groups are the three chart identities, so rings, bars and legends agree. */
   --monty-group-base: var(--viz-1);
   --monty-group-comfort: var(--viz-2);
@@ -99,13 +124,15 @@
   --viz-grid: var(--monty-separator);
   --viz-muted: color-mix(in srgb, var(--monty-hint) 70%, transparent);
 
-  --monty-segment-track: color-mix(in srgb, var(--monty-text) 8%, transparent);
+  --monty-font-serif: 'Lora', 'Iowan Old Style', Georgia, 'Noto Serif', serif;
+  --monty-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+
+  --monty-segment-track: var(--monty-surface-2);
   --monty-radius-card: 18px;
   --monty-radius-row: 14px;
   --monty-tabbar-h: 64px;
   --monty-safe-bottom: env(safe-area-inset-bottom, 0px);
   --monty-page-pb: calc(var(--monty-tabbar-h) + var(--monty-safe-bottom) + 24px);
-
 }
 
 /*
@@ -114,7 +141,7 @@
  */
 html:root[data-mantine-color-scheme] {
   --mantine-primary-color-filled: var(--monty-accent);
-  --mantine-primary-color-filled-hover: color-mix(in srgb, var(--monty-accent) 88%, black);
+  --mantine-primary-color-filled-hover: color-mix(in srgb, var(--monty-accent) 88%, var(--monty-text));
   --mantine-primary-color-light: var(--monty-accent-soft);
   --mantine-primary-color-light-hover: color-mix(in srgb, var(--monty-accent) 22%, transparent);
   --mantine-primary-color-light-color: var(--monty-accent);
@@ -148,4 +175,9 @@ html:root[data-mantine-color-scheme] {
 .monty-tabular {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
+}
+
+/* Loading placeholders in paper tones, not Mantine's cool grey. */
+html:root .mantine-Skeleton-root::after {
+  background: var(--monty-surface-2);
 }

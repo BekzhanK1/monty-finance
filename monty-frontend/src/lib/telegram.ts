@@ -82,16 +82,22 @@ export function haptic(style: HapticStyle = 'light') {
   }
 }
 
-/** Call once at startup: tell Telegram we're ready and paint its chrome with our background. */
+/** Call once at startup: tell Telegram we're ready. Its chrome is painted by `paintTelegramChrome`. */
 export function initTelegram() {
   const webApp = getWebApp();
   if (!webApp) return;
   webApp.ready();
   webApp.expand();
   if (supports('7.7')) webApp.disableVerticalSwipes?.();
+}
+
+/** Paint Telegram's header, background and bottom bar with our paper colour (`#rrggbb`). */
+export function paintTelegramChrome(color: string) {
+  const webApp = getWebApp();
+  if (!webApp || !/^#[0-9a-f]{6}$/i.test(color)) return;
   if (supports('6.1')) {
-    webApp.setHeaderColor?.('secondary_bg_color');
-    webApp.setBackgroundColor?.('secondary_bg_color');
+    webApp.setHeaderColor?.(color);
+    webApp.setBackgroundColor?.(color);
   }
-  if (supports('7.10')) webApp.setBottomBarColor?.('secondary_bg_color');
+  if (supports('7.10')) webApp.setBottomBarColor?.(color);
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getWebApp, supports } from './telegram';
+import { getWebApp, paintTelegramChrome, supports } from './telegram';
 
 /** Telegram's light/dark scheme, live; `undefined` outside Telegram (Mantine then follows the OS). */
 export function useTelegramColorScheme(): 'light' | 'dark' | undefined {
@@ -12,6 +12,21 @@ export function useTelegramColorScheme(): 'light' | 'dark' | undefined {
     return () => webApp.offEvent('themeChanged', update);
   }, []);
   return scheme;
+}
+
+/**
+ * Keep Telegram's chrome the colour of our paper. Runs after Mantine has applied the scheme,
+ * then reads --monty-bg so the colour lives only in tokens.css.
+ */
+export function useTelegramChrome(scheme: 'light' | 'dark' | undefined) {
+  useEffect(() => {
+    if (!getWebApp()) return;
+    const frame = requestAnimationFrame(() => {
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--monty-bg').trim();
+      paintTelegramChrome(bg);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [scheme]);
 }
 
 /**

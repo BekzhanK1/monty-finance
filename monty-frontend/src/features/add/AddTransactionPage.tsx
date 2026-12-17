@@ -13,15 +13,17 @@ import {
   Stack,
   Text,
   TextInput,
-  UnstyledButton,
 } from '@mantine/core';
-import { IconBackspace, IconCalendar, IconCheck, IconMicrophone } from '@tabler/icons-react';
+import { IconCheck, IconMicrophone } from '@tabler/icons-react';
 import dayjs from 'dayjs';
 import { haptic } from '../../lib/telegram';
 import { useVoiceInput } from '../voice/VoiceContext';
 import { useCategories, useCreateDeferred, useCreateTransaction, useTransactions } from '../finance/queries';
 import type { Category } from '../../types';
-import { CategoryIcon, PageHeader, formatMoney, groupTint } from '../../ui';
+import { PageHeader, SketchFrame, formatMoney } from '../../ui';
+import { CategoryTile } from './components/CategoryTile';
+import { DateChips } from './components/DateChips';
+import { NumKey } from './components/NumKey';
 import { applyKey, evaluateAmount, formatExpression, hasOperator, type NumpadKey } from './amountExpression';
 import { rankCategories } from './rankCategories';
 
@@ -167,31 +169,9 @@ export function AddTransactionPage() {
         ) : (
           <>
             <SimpleGrid cols={4} spacing={8}>
-              {shown.map(c => {
-                const active = c.id === categoryId;
-                return (
-                  <UnstyledButton
-                    key={c.id}
-                    onClick={() => pickCategory(c)}
-                    aria-pressed={active}
-                    className="monty-pressable"
-                    py={8}
-                    px={4}
-                    style={{
-                      borderRadius: 14,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: 4,
-                      background: active ? 'var(--monty-accent-soft)' : 'var(--monty-surface)',
-                      boxShadow: active ? 'inset 0 0 0 1.5px var(--monty-accent)' : 'none',
-                    }}
-                  >
-                    <CategoryIcon icon={c.icon} size={32} tint={groupTint(c.group)} />
-                    <Text fz={11} fw={active ? 600 : 500} ta="center" lineClamp={1} w="100%">{c.name}</Text>
-                  </UnstyledButton>
-                );
-              })}
+              {shown.map(c => (
+                <CategoryTile key={c.id} category={c} active={c.id === categoryId} onPick={pickCategory} />
+              ))}
             </SimpleGrid>
             {categories.length > COLLAPSED_COUNT && (
               <Button variant="subtle" size="xs" mt={4} onClick={() => setShowAll(v => !v)}>
@@ -239,86 +219,23 @@ export function AddTransactionPage() {
             {KEYS.flat().map(key => (
               <NumKey key={key} k={key} onPress={press} />
             ))}
-            <Button
-              h={52}
-              radius={12}
-              disabled={!canSave}
-              loading={create.isPending}
-              onClick={save}
-              aria-label="Сохранить"
-            >
-              <IconCheck size={26} stroke={2.4} />
-            </Button>
+            <Box style={{ position: 'relative' }}>
+              <Button
+                h={52}
+                w="100%"
+                radius={12}
+                disabled={!canSave}
+                loading={create.isPending}
+                onClick={save}
+                aria-label="Сохранить"
+              >
+                <IconCheck size={26} stroke={2.4} />
+              </Button>
+              {canSave && <SketchFrame radius={12} seed={9} color="var(--monty-text)" opacity={0.7} outset={-1} />}
+            </Box>
           </SimpleGrid>
         </Container>
       </Box>
     </Box>
-  );
-}
-
-function NumKey({ k, onPress }: { k: NumpadKey; onPress: (k: NumpadKey) => void }) {
-  const label = k === 'back' ? <IconBackspace size={22} /> : k === 'clear' ? 'C' : k === '-' ? '−' : k;
-  const isOp = k === '+' || k === '-' || k === 'back' || k === 'clear';
-  return (
-    <UnstyledButton
-      onClick={() => onPress(k)}
-      aria-label={k === 'back' ? 'Стереть' : k === 'clear' ? 'Очистить' : k === '-' ? 'Минус' : k === '+' ? 'Плюс' : k}
-      className="monty-pressable monty-tabular"
-      h={52}
-      style={{
-        borderRadius: 12,
-        display: 'grid',
-        placeItems: 'center',
-        fontSize: 22,
-        fontWeight: 500,
-        background: isOp ? 'color-mix(in srgb, var(--monty-text) 8%, var(--monty-surface))' : 'var(--monty-surface)',
-        color: isOp ? 'var(--monty-accent)' : 'var(--monty-text)',
-        userSelect: 'none',
-      }}
-    >
-      {label}
-    </UnstyledButton>
-  );
-}
-
-function DateChips({
-  date,
-  today,
-  yesterday,
-  onChange,
-}: {
-  date: string | null;
-  today: string;
-  yesterday: string;
-  onChange: (date: string | null) => void;
-}) {
-  const custom = date !== null && date !== yesterday;
-  const chip = (active: boolean) => ({
-    height: 36,
-    padding: '0 12px',
-    borderRadius: 18,
-    fontSize: 13,
-    fontWeight: 600,
-    whiteSpace: 'nowrap' as const,
-    background: active ? 'var(--monty-accent)' : 'var(--monty-surface)',
-    color: active ? 'var(--monty-accent-text)' : 'var(--monty-text)',
-  });
-
-  return (
-    <Group gap={6} wrap="nowrap">
-      <UnstyledButton style={chip(date === null)} onClick={() => onChange(null)}>Сегодня</UnstyledButton>
-      <UnstyledButton style={chip(date === yesterday)} onClick={() => onChange(yesterday)}>Вчера</UnstyledButton>
-      <Box component="label" style={{ ...chip(custom), position: 'relative', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
-        {custom ? dayjs(date).format('D.MM') : <IconCalendar size={18} />}
-        <input
-          type="date"
-          aria-label="Другая дата"
-          max={today}
-          value={date ?? today}
-          onChange={e => onChange(!e.target.value || e.target.value === today ? null : e.target.value)}
-          style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', cursor: 'pointer' }}
-        />
-      </Box>
-    </Group>
   );
 }

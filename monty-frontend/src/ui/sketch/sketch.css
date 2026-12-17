@@ -1,0 +1,54 @@
+/*
+ * Motion for hand-drawn strokes.
+ * .monty-draw — the pencil draws the path once (paths carry pathLength="1").
+ * .monty-boil — three slightly different drawings swap ~6 times a second ("boiling lines").
+ * With reduced motion the finished drawing shows at once and only the first frame of a boil stays.
+ */
+@keyframes monty-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.monty-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: monty-draw 0.8s cubic-bezier(0.45, 0, 0.2, 1) both;
+}
+
+@keyframes monty-boil {
+  0%,
+  33.3% {
+    opacity: 1;
+  }
+  33.4%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.monty-boil > g {
+  animation: monty-boil 0.5s linear infinite;
+}
+
+.monty-boil > g:nth-child(2) {
+  animation-delay: -0.1667s;
+}
+
+.monty-boil > g:nth-child(3) {
+  animation-delay: -0.3333s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .monty-draw,
+  .monty-boil > g {
+    animation: none;
+  }
+
+  .monty-boil > g + g {
+    display: none;
+  }
+}

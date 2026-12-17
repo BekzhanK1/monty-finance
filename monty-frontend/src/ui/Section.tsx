@@ -12,14 +12,14 @@ interface SectionProps {
   style?: CSSProperties;
 }
 
-/** iOS/Telegram-style grouped section: small header, rounded surface, optional footer note. */
+/** Grouped section: a serif heading, a paper card, an optional footer note. */
 export function Section({ title, action, footer, bare = false, padded = false, children, style }: SectionProps) {
   return (
     <Box component="section" style={style}>
       {(title || action) && (
         <Group justify="space-between" px={4} mb={6} wrap="nowrap">
           {title ? (
-            <Text size="xs" fw={600} tt="uppercase" style={{ color: 'var(--monty-section-header)', letterSpacing: 0.4 }}>
+            <Text component="h2" fz={17} fw={600} m={0} lh={1.3} style={{ color: 'var(--monty-section-header)', fontFamily: 'var(--monty-font-serif)' }}>
               {title}
             </Text>
           ) : <span />}

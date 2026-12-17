@@ -12,7 +12,7 @@ import { HistoryPage } from './features/history/HistoryPage';
 import { DeferredPage } from './features/deferred/DeferredPage';
 import { AllServicesPage } from './pages/AllServicesPage';
 import { BudgetsPage } from './features/finance/BudgetsPage';
-import { Layout } from './components/Layout';
+import { Layout } from './features/shell/Layout';
 import { FoodLayout } from './features/food/components/FoodLayout';
 import { TodayPage } from './features/food/TodayPage';
 import { MenuPage } from './features/food/MenuPage';
