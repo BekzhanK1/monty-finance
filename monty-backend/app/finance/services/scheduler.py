@@ -3,7 +3,7 @@ from apscheduler.triggers.cron import CronTrigger
 from datetime import datetime
 import pytz
 
-from app.core.config import SessionLocal
+from app.core.config import SessionLocal, settings
 from app.finance.services.digest_service import send_evening_summary, send_morning_summary
 from app.finance.services.notification_settings import NOTIFICATIONS, get_notification, parse_time
 from app.food.models._constants import MVP_HOUSEHOLD_ID
@@ -45,7 +45,7 @@ def apply_notification_schedule(db) -> None:
     for notification_id in NOTIFICATIONS:
         config = get_notification(db, notification_id)
         job_id = _job_id(notification_id)
-        if not config["enabled"]:
+        if not (settings.NOTIFICATIONS_ENABLED and config["enabled"]):
             if scheduler.get_job(job_id):
                 scheduler.remove_job(job_id)
             continue
@@ -64,7 +64,8 @@ def setup_scheduler():
     db = SessionLocal()
     try:
         apply_notification_schedule(db)
-        apply_journal_reminders(scheduler, db)
+        if settings.JOURNAL_ENABLED:
+            apply_journal_reminders(scheduler, db)
     finally:
         db.close()
 

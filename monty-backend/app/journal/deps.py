@@ -1,6 +1,12 @@
 from fastapi import HTTPException, status
 
+from app.core.config import settings
 from app.journal.crypto import JournalKeyMissing, ensure_key
+
+
+def require_journal_enabled() -> None:
+    if not settings.JOURNAL_ENABLED:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Дневник выключен")
 
 
 def require_journal_key() -> None:

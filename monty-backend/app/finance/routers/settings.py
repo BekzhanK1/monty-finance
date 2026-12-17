@@ -6,6 +6,7 @@ from app.finance.services.settings_service import SettingsService
 from app.finance.services import notification_settings
 from app.finance.services.notification_settings import NOTIFICATIONS, is_valid_time
 from app.finance.services.scheduler import SENDERS, apply_notification_schedule, send_food_tomorrow_reminder
+from app.core.config import settings as app_settings
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func
@@ -63,6 +64,11 @@ def update_setting(setting: SettingUpdate, db: Session = Depends(get_db)):
     return {"success": True, "key": setting.key, "value": setting.value}
 
 
+def require_notifications_enabled() -> None:
+    if not app_settings.NOTIFICATIONS_ENABLED:
+        raise HTTPException(status_code=404, detail="Уведомления выключены")
+
+
 class NotificationItem(BaseModel):
     id: str
     enabled: bool
@@ -74,7 +80,7 @@ class NotificationSettings(BaseModel):
     evening_ai: bool
 
 
-@router.get("/notifications", response_model=NotificationSettings)
+@router.get("/notifications", response_model=NotificationSettings, dependencies=[Depends(require_notifications_enabled)])
 def get_notifications(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -82,7 +88,7 @@ def get_notifications(
     return notification_settings.get_notification_settings(db)
 
 
-@router.put("/notifications", response_model=NotificationSettings)
+@router.put("/notifications", response_model=NotificationSettings, dependencies=[Depends(require_notifications_enabled)])
 def update_notifications(
     body: NotificationSettings,
     current_user: User = Depends(get_current_user),
@@ -100,7 +106,7 @@ def update_notifications(
     return notification_settings.get_notification_settings(db)
 
 
-@router.post("/notifications/{notification_id}/test")
+@router.post("/notifications/{notification_id}/test", dependencies=[Depends(require_notifications_enabled)])
 def send_test_notification(
     notification_id: str,
     current_user: User = Depends(get_current_user),

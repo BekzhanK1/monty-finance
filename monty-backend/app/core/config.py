@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     
     ALLOWED_TELEGRAM_IDS: str = "[]"
 
+    # Services switched off until the family uses them. Off: journal API answers 404 and no
+    # Telegram notifications are sent or scheduled (summaries, food and journal reminders,
+    # per-transaction messages). The frontend hides them via src/lib/features.ts.
+    JOURNAL_ENABLED: bool = False
+    NOTIFICATIONS_ENABLED: bool = False
+
     ENABLE_DEV_AUTH: bool = False
     DEV_AUTH_USER_ID: int = 1
 
