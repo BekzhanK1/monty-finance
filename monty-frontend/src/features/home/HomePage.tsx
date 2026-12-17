@@ -31,6 +31,7 @@ import { useCategories, useDashboard, useGoal, useTransactions } from '../financ
 import { TransactionRow } from '../finance/TransactionRow';
 import { AmountText, EmptyState, Section, formatMoney, pluralRu } from '../../ui';
 import { SERVICES, type ServiceDef } from '../services/catalog';
+import { FEATURES } from '../../lib/features';
 import { CatalogTile, ServiceTile } from '../services/ServiceTile';
 import { ComingSoonSheet } from '../services/ComingSoonSheet';
 import { WarehouseProvider } from '../food/WarehouseContext';
@@ -127,7 +128,7 @@ export function HomePage() {
           </SimpleGrid>
         </Section>
 
-        <JournalWidget />
+        {FEATURES.journal && <JournalWidget />}
 
         <WarehouseProvider>
           <KitchenWidget />

@@ -10,6 +10,7 @@ import { CategorySections } from './components/CategorySections';
 import { CategorySheet } from './components/CategorySheet';
 import { MoneySections } from './components/MoneySections';
 import { SettingSheet } from './components/SettingSheet';
+import { FEATURES } from '../../lib/features';
 import { useBudgetConfigs } from './queries';
 import { plannedSpending, withLimits } from './settings';
 import type { CategoryDraft, SettingKey } from './types';
@@ -33,11 +34,13 @@ export function SettingsPage() {
     <Container size="sm" pb="var(--monty-page-pb)">
       <PageHeader title={<span onClick={openDeferred}>Настройки</span>} onBack={() => navigate('/services')} />
       <Stack gap="lg" mt="sm">
-        <Section>
-          <ListRow leading={<IconBell size={22} style={{ color: 'var(--monty-accent)' }} />} title="Уведомления"
-            subtitle="Утренняя сводка, итоги дня, меню на завтра" chevron
-            onClick={() => navigate('/settings/notifications')} />
-        </Section>
+        {FEATURES.notifications && (
+          <Section>
+            <ListRow leading={<IconBell size={22} style={{ color: 'var(--monty-accent)' }} />} title="Уведомления"
+              subtitle="Утренняя сводка, итоги дня, меню на завтра" chevron
+              onClick={() => navigate('/settings/notifications')} />
+          </Section>
+        )}
         {isError ? (
           <EmptyState icon="⚠️" title="Не удалось загрузить настройки"
             action={{ label: 'Повторить', onClick: () => { void settings.refetch(); void budgets.refetch(); void categories.refetch(); } }} />

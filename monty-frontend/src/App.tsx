@@ -6,6 +6,7 @@ import { HomePage } from './features/home/HomePage';
 import { AddTransactionPage } from './features/add/AddTransactionPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { NotificationsSettingsPage } from './pages/NotificationsSettingsPage';
+import { FEATURES } from './lib/features';
 import { AnalyticsPage } from './features/analytics/AnalyticsPage';
 import { HistoryPage } from './features/history/HistoryPage';
 import { DeferredPage } from './features/deferred/DeferredPage';
@@ -73,7 +74,8 @@ function App() {
         <Route index element={<HomePage />} />
         <Route path="transactions" element={<HistoryPage />} />
         <Route path="settings" element={<SettingsPage />} />
-        <Route path="settings/notifications" element={<NotificationsSettingsPage />} />
+        <Route path="settings/notifications"
+          element={FEATURES.notifications ? <NotificationsSettingsPage /> : <Navigate to="/settings" replace />} />
         <Route path="deferred" element={<DeferredPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="services" element={<AllServicesPage />} />
@@ -93,13 +95,17 @@ function App() {
           <Route path="catalog" element={<Navigate to="/food/recipes" replace />} />
           <Route path="guide" element={<Navigate to="/food/recipes" replace />} />
         </Route>
-        <Route path="journal" element={<JournalLayout />}>
-          <Route index element={<JournalTodayPage />} />
-          <Route path="history" element={<JournalHistoryPage />} />
-          <Route path="analytics" element={<JournalAnalyticsPage />} />
-          <Route path="settings" element={<JournalSettingsPage />} />
-          <Route path="entries/:id" element={<JournalEntryPage />} />
-        </Route>
+        {FEATURES.journal ? (
+          <Route path="journal" element={<JournalLayout />}>
+            <Route index element={<JournalTodayPage />} />
+            <Route path="history" element={<JournalHistoryPage />} />
+            <Route path="analytics" element={<JournalAnalyticsPage />} />
+            <Route path="settings" element={<JournalSettingsPage />} />
+            <Route path="entries/:id" element={<JournalEntryPage />} />
+          </Route>
+        ) : (
+          <Route path="journal/*" element={<Navigate to="/" replace />} />
+        )}
         <Route path="wardrobe" element={<Lazy><WardrobePage /></Lazy>} />
         <Route path="wardrobe/outfits" element={<Lazy><OutfitsPage /></Lazy>} />
         <Route path="wardrobe/outfits/new" element={<Lazy><OutfitEditorPage /></Lazy>} />

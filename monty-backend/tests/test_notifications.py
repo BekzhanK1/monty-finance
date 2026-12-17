@@ -11,6 +11,12 @@ from app.finance.schemas import BudgetWithSpent
 from tests.finance_factory import base_salary_day
 
 
+@pytest.fixture(autouse=True)
+def notifications_on(monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "NOTIFICATIONS_ENABLED", True)
+
+
 def _budget(category_id: int, group: str, limit: int, spent: int, name: str = "Продукты") -> BudgetWithSpent:
     return BudgetWithSpent(
         category_id=category_id, category_name=name, category_icon="🛒", group=group,
