@@ -2,9 +2,10 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from app.finance.models import INCLUDE_HIDDEN, Category, MonthlyBudget, Settings, Transaction, User
+from app.finance.models import INCLUDE_HIDDEN, Category, MonthlyBudget, Transaction, User
 from app.finance.services import digest_service
 from app.finance.services.analytics_service import local_day
+from tests.finance_factory import base_salary_day
 
 HIDDEN_AMOUNT = 77_777
 
@@ -31,7 +32,7 @@ def notifications(monkeypatch):
 @pytest.fixture
 def hidden(client, db):
     """Today: one visible 1 000 grocery expense and one hidden gift, both by user 1."""
-    db.add(Settings(key="salary_day", value="1"))
+    db.add(base_salary_day(1))
     db.add(MonthlyBudget(category_id=1, period=date(2026, 1, 1), limit_amount=100_000))
     db.add(Transaction(user_id=1, category_id=1, amount=1_000, transaction_date=datetime.utcnow()))
     db.commit()

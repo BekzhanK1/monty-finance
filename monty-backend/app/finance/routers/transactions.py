@@ -11,7 +11,6 @@ from app.core.config import get_db
 from app.finance.models import User, Category, Transaction
 from app.finance.schemas import TransactionBulkCreate, TransactionCreate, TransactionResponse, TransactionUpdate
 from app.middleware.auth import get_current_user
-from app.finance.services.database import get_financial_period
 from app.finance.services.digest_service import send_transaction_notification
 from app.finance.services.expense_parser import transaction_datetime
 

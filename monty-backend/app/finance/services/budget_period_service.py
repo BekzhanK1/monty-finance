@@ -1,4 +1,4 @@
-"""Latest monthly budget rows + spent per category for an arbitrary datetime window."""
+"""Category limits in force for a datetime window + spent per category in it."""
 
 from datetime import date, datetime, time
 from typing import List
@@ -6,31 +6,9 @@ from typing import List
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.finance.models import MonthlyBudget, Transaction
+from app.finance.models import Transaction
 from app.finance.schemas import BudgetWithSpent
-
-
-def latest_monthly_budgets_subquery(db: Session):
-    return (
-        db.query(
-            MonthlyBudget.category_id,
-            func.max(MonthlyBudget.period).label("max_period"),
-        )
-        .group_by(MonthlyBudget.category_id)
-        .subquery()
-    )
-
-
-def query_latest_budgets(db: Session):
-    subq = latest_monthly_budgets_subquery(db)
-    return (
-        db.query(MonthlyBudget)
-        .join(
-            subq,
-            (MonthlyBudget.category_id == subq.c.category_id)
-            & (MonthlyBudget.period == subq.c.max_period),
-        )
-    )
+from app.finance.services.budget_limits import budgets_as_of
 
 
 def spent_by_category_between(db: Session, start: datetime, end: datetime) -> dict[int, int]:
@@ -60,7 +38,8 @@ def build_budgets_with_spent(
     window_start: datetime,
     window_end: datetime,
 ) -> List[BudgetWithSpent]:
-    budgets = query_latest_budgets(db).all()
+    # Limits as they stood at the window's end, so past periods keep their own limits.
+    budgets = budgets_as_of(db, window_end.date()).all()
     spent_map = spent_by_category_between(db, window_start, window_end)
     items: List[BudgetWithSpent] = []
     for budget in budgets:
