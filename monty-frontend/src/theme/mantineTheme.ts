@@ -1,13 +1,24 @@
-import { createTheme } from '@mantine/core';
+import { createTheme, type MantineColorsTuple } from '@mantine/core';
 
-/** Stock Mantine components tuned to the Monty tokens (see tokens.css). */
+/*
+ * Stock Mantine components tuned to the Monty tokens (see tokens.css).
+ * The tuple only feeds Mantine's own shade math; every colour that components
+ * actually paint comes from the --monty-* variables.
+ */
+const persimmon: MantineColorsTuple = [
+  '#fbf0ea', '#f5dccf', '#ecbca5', '#e39b7b', '#e58b5e',
+  '#d66a40', '#c4572e', '#a84724', '#8c3a1d', '#6f2d16',
+];
+
 export const mantineTheme = createTheme({
-  fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
+  fontFamily: 'var(--monty-font-sans)',
   headings: {
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
-    fontWeight: '700',
+    fontFamily: 'var(--monty-font-serif)',
+    fontWeight: '600',
   },
-  primaryColor: 'violet',
+  colors: { persimmon },
+  primaryColor: 'persimmon',
+  primaryShade: { light: 6, dark: 4 },
   defaultRadius: 'md',
   cursorType: 'pointer',
   components: {
@@ -15,14 +26,18 @@ export const mantineTheme = createTheme({
       defaultProps: { radius: 'lg', padding: 'md', withBorder: false, shadow: 'none' },
       styles: { root: { backgroundColor: 'var(--monty-surface)' } },
     },
-    Button: { defaultProps: { radius: 'md' } },
+    Button: { defaultProps: { radius: 'md' }, styles: { root: { fontWeight: 600 } } },
     Drawer: {
       styles: {
         content: { backgroundColor: 'var(--monty-surface)' },
         header: { backgroundColor: 'var(--monty-surface)' },
+        title: { fontFamily: 'var(--monty-font-serif)', fontWeight: 600 },
       },
     },
-    Modal: { defaultProps: { radius: 'lg' } },
+    Modal: {
+      defaultProps: { radius: 'lg' },
+      styles: { title: { fontFamily: 'var(--monty-font-serif)', fontWeight: 600 } },
+    },
     TextInput: { defaultProps: { radius: 'md' } },
     NumberInput: { defaultProps: { radius: 'md' } },
     Select: { defaultProps: { radius: 'md' } },
@@ -30,8 +45,11 @@ export const mantineTheme = createTheme({
       defaultProps: { radius: 'md' },
       styles: {
         root: { background: 'var(--monty-segment-track)' },
-        indicator: { background: 'var(--monty-segment-indicator)' },
+        indicator: { background: 'var(--monty-segment-indicator)', boxShadow: 'inset 0 0 0 1.5px var(--monty-accent)' },
       },
+    },
+    Progress: {
+      styles: { root: { background: 'color-mix(in srgb, var(--monty-pencil) 14%, transparent)' } },
     },
   },
 });

@@ -9,8 +9,11 @@
  *   - standalone animated .svg files (SVG with the CSS embedded),
  *   - GIF/PNG exports (scripts/export-monty.ts samples `poseAt` frame by frame).
  *
- * Pure TypeScript with no imports, so Node can run it directly for the export script.
+ * Pure TypeScript; its only import is the pure stroke geometry (with a .ts extension),
+ * so Node can still run it directly for the export script.
  */
+
+import { ellipseOutline, roughLoop, seededRandom, smoothPath, type Point } from '../../ui/sketch/geometry.ts';
 
 export const MONTY_MOODS = ['idle', 'happy', 'celebrate', 'worried', 'sleepy', 'thinking'] as const;
 export type MontyMood = (typeof MONTY_MOODS)[number];
@@ -24,23 +27,23 @@ export const MONTY_MOOD_LABELS: Record<MontyMood, string> = {
   thinking: 'Монти думает',
 };
 
-/** Brand palette. */
+/** Brand palette: graphite ink, persimmon ring, warm pearl (matches theme/tokens.css). */
 export const MONTY_COLORS = {
-  ink: '#1e1b4b',
-  accent: '#5b5bd6',
-  deep: '#4338ca',
-  lavender: '#b9bdf8',
-  sky: '#c9dcff',
-  spark: '#4f6bff',
-  blush: '#ff8fbf',
+  ink: '#29241f',
+  accent: '#c4572e',
+  deep: '#9c3f1e',
+  lavender: '#e3d3bb',
+  sky: '#f2dfd2',
+  spark: '#c4572e',
+  blush: '#efa08a',
 } as const;
 
 /** One moon per service, left to right along the front of the ring. */
 const MOONS = [
-  { color: '#f2b632', angle: 145 }, // money
-  { color: '#eb6834', angle: 112 }, // kitchen
-  { color: '#a855f7', angle: 68 }, // journal
-  { color: '#d6409f', angle: 35 }, // wardrobe
+  { color: '#e2a72e', angle: 145 }, // money
+  { color: '#d9693a', angle: 112 }, // kitchen
+  { color: '#9a6fd0', angle: 68 }, // journal
+  { color: '#c9508f', angle: 35 }, // wardrobe
 ] as const;
 
 /* ------------------------------------------------------------------ */
@@ -249,8 +252,14 @@ export function montyCss(scope = '.monty'): string {
       );
     }
   }
-  out.push(`${scope}.monty-still *{animation:none!important}`);
-  out.push(`@media (prefers-reduced-motion: reduce){${scope} *{animation:none!important}}`);
+  // Pencil outlines "boil": three drawings swap ~6 times a second.
+  out.push('@keyframes monty-pencil{0%,33.3%{opacity:1}33.4%,100%{opacity:0}}');
+  out.push(`${scope} .m-boil>g{animation:monty-pencil .5s linear infinite}`);
+  out.push(`${scope} .m-boil>g:nth-child(2){animation-delay:-.1667s}`);
+  out.push(`${scope} .m-boil>g:nth-child(3){animation-delay:-.3333s}`);
+  const still = `${scope} *{animation:none!important}${scope} .m-boil>g+g{display:none}`;
+  out.push(`${scope}.monty-still *{animation:none!important}${scope}.monty-still .m-boil>g+g{display:none}`);
+  out.push(`@media (prefers-reduced-motion: reduce){${still}}`);
   return out.join('\n');
 }
 
@@ -343,24 +352,60 @@ function fx(mood: MontyMood): string {
   }
 }
 
-/** Half of the ring as a band: the back half (`top`) sits behind the planet, the front half over it. */
-function ringHalf(ref: (name: string) => string, top: boolean): string {
-  const d = `M${CX - RING_RX} ${CY} A${RING_RX} ${RING_RY} 0 0 ${top ? 1 : 0} ${CX + RING_RX} ${CY}`;
-  const band = `<path d="${d}" fill="none" stroke="${ref('ring')}" stroke-width="10" stroke-linecap="round"${top ? ' opacity=".8"' : ''}/>`;
-  const shine = `<path d="${d}" fill="none" stroke="#e4e6ff" stroke-width="2.4" stroke-linecap="round" opacity="${top ? 0.35 : 0.7}"/>`;
-  return `<g transform="rotate(${RING_TILT} ${CX} ${CY})">${band}${shine}${top ? '' : moons()}</g>`;
+/* ------------------------------------------------------------------ */
+/* Pencil outlines                                                     */
+/* ------------------------------------------------------------------ */
+
+const pencilStroke = (width: number, opacity = 1) =>
+  `fill="none" stroke="${MONTY_COLORS.ink}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${opacity < 1 ? ` opacity="${opacity}"` : ''}`;
+
+/** One drawing per boil frame; with a single frame it is a plain still group. */
+function boiled(frames: number, draw: (frame: number) => string): string {
+  const groups = Array.from({ length: frames }, (_, k) => `<g>${draw(k)}</g>`).join('');
+  return frames > 1 ? `<g class="m-boil">${groups}</g>` : groups;
 }
 
-function moons(): string {
-  return MOONS.map(({ color, angle }) => {
+/** Half of the ring's edge, traced by hand. */
+function ringEdge(top: boolean, seed: number): string {
+  const rand = seededRandom(seed);
+  const points: Point[] = [];
+  for (let i = 0; i <= 16; i++) {
+    const a = (top ? Math.PI : 0) + (i / 16) * Math.PI;
+    const j = (rand() - 0.5) * 1.8;
+    points.push([CX + (RING_RX + 5 + j) * Math.cos(a), CY + (RING_RY + 5 + j) * Math.sin(a)]);
+  }
+  return `<path d="${smoothPath(points)}" ${pencilStroke(1.3, top ? 0.45 : 0.8)}/>`;
+}
+
+function planetOutline(frames: number): string {
+  const outline = ellipseOutline(CX, CY, PLANET_R, PLANET_R);
+  return boiled(frames, k =>
+    `<path d="${roughLoop(outline, { seed: 11 + k * 7, jitter: 1.1, overshoot: 0.08, drift: 2.5, step: 12 })}" ${pencilStroke(2.2)}/>` +
+    `<path d="${roughLoop(outline, { seed: 14 + k * 7, jitter: 1.4, overshoot: 0.05, drift: 2, step: 12 })}" ${pencilStroke(1, 0.5)}/>`,
+  );
+}
+
+/** Half of the ring as a band: the back half (`top`) sits behind the planet, the front half over it. */
+function ringHalf(ref: (name: string) => string, top: boolean, frames: number): string {
+  const d = `M${CX - RING_RX} ${CY} A${RING_RX} ${RING_RY} 0 0 ${top ? 1 : 0} ${CX + RING_RX} ${CY}`;
+  const band = `<path d="${d}" fill="none" stroke="${ref('ring')}" stroke-width="10" stroke-linecap="round"${top ? ' opacity=".8"' : ''}/>`;
+  const shine = `<path d="${d}" fill="none" stroke="#fbe9dc" stroke-width="2.4" stroke-linecap="round" opacity="${top ? 0.35 : 0.7}"/>`;
+  const edge = boiled(frames, k => ringEdge(top, (top ? 31 : 37) + k * 7));
+  return `<g transform="rotate(${RING_TILT} ${CX} ${CY})">${band}${shine}${edge}${top ? '' : moons(frames)}</g>`;
+}
+
+function moons(frames: number): string {
+  const spots = MOONS.map(({ color, angle }) => {
     const a = (angle * Math.PI) / 180;
-    const x = n(CX + RING_RX * Math.cos(a));
-    const y = n(CY + RING_RY * Math.sin(a));
-    return (
-      `<circle cx="${x}" cy="${y}" r="7.5" fill="${color}" stroke="#fff" stroke-width="2"/>` +
-      `<circle cx="${n(x - 2.4)}" cy="${n(y - 2.4)}" r="2" fill="#fff" opacity=".8"/>`
-    );
-  }).join('');
+    return { color, x: n(CX + RING_RX * Math.cos(a)), y: n(CY + RING_RY * Math.sin(a)) };
+  });
+  const fills = spots
+    .map(({ color, x, y }) => `<circle cx="${x}" cy="${y}" r="7.5" fill="${color}"/><circle cx="${n(x - 2.4)}" cy="${n(y - 2.4)}" r="2" fill="#fff" opacity=".8"/>`)
+    .join('');
+  const outlines = boiled(frames, k =>
+    spots.map(({ x, y }, i) => `<path d="${roughLoop(ellipseOutline(x, y, 8, 8), { seed: 41 + i + k * 7, jitter: 0.6, overshoot: 0.15, drift: 1.5, step: 6 })}" ${pencilStroke(1.3)}/>`).join(''),
+  );
+  return fills + outlines;
 }
 
 function transformAttr(part: Part, pose?: Pose): string {
@@ -401,6 +446,8 @@ export function montySvg(opts: MontySvgOptions = {}): string {
   const [vx, vy, vw, vh] = viewBox.split(/\s+/).map(Number);
   const g = (part: Part, inner: string) => `<g class="${PART_CLASS[part]}"${transformAttr(part, pose?.[part])}>${inner}</g>`;
   const ref = (name: string) => `url(#${id}-${name})`;
+  // A frozen pose or a still Monty gets one pencil drawing; a live one boils through three.
+  const frames = pose || opts.still ? 1 : 3;
 
   let faceMarkup = face(mood);
   // In a frozen pose the eyes are a nested group in the face markup; patch it there instead.
@@ -409,8 +456,8 @@ export function montySvg(opts: MontySvgOptions = {}): string {
   if (pose?.fx && fxMarkup) fxMarkup = fxMarkup.replace('<g class="m-fx">', `<g class="m-fx"${transformAttr('fx', pose.fx)}>`);
 
   const defs = `<defs>
-<radialGradient id="${id}-planet" cx="40%" cy="32%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#eff0ff"/><stop offset="1" stop-color="#aab0f4"/></radialGradient>
-<linearGradient id="${id}-ring" gradientUnits="userSpaceOnUse" x1="${CX - RING_RX}" y1="0" x2="${CX + RING_RX}" y2="0"><stop offset="0" stop-color="#8e95f4"/><stop offset=".5" stop-color="${C.accent}"/><stop offset="1" stop-color="${C.deep}"/></linearGradient>
+<radialGradient id="${id}-planet" cx="40%" cy="32%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#fff8ec"/><stop offset="1" stop-color="#ead9c0"/></radialGradient>
+<linearGradient id="${id}-ring" gradientUnits="userSpaceOnUse" x1="${CX - RING_RX}" y1="0" x2="${CX + RING_RX}" y2="0"><stop offset="0" stop-color="#e39b7b"/><stop offset=".5" stop-color="${C.accent}"/><stop offset="1" stop-color="${C.deep}"/></linearGradient>
 <radialGradient id="${id}-shadow"><stop offset="0" stop-color="${C.accent}" stop-opacity=".28"/><stop offset="1" stop-color="${C.accent}" stop-opacity="0"/></radialGradient>
 </defs>`;
 
@@ -419,8 +466,9 @@ export function montySvg(opts: MontySvgOptions = {}): string {
     `<circle cx="${CX}" cy="${CY}" r="${PLANET_R}" fill="${ref('planet')}"/>` +
       // soft rim light and two shallow craters
       `<path d="M60 76 A46 46 0 0 1 84 50" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8"/>` +
-      `<circle cx="134" cy="120" r="7" fill="#c6cafb" opacity=".55"/>` +
-      `<circle cx="147" cy="100" r="4" fill="#c6cafb" opacity=".5"/>` +
+      `<circle cx="134" cy="120" r="7" fill="${C.lavender}" opacity=".55"/>` +
+      `<circle cx="147" cy="100" r="4" fill="${C.lavender}" opacity=".5"/>` +
+      planetOutline(frames) +
       faceMarkup,
   );
 
@@ -440,7 +488,7 @@ export function montySvg(opts: MontySvgOptions = {}): string {
     defs +
     bg +
     shadow +
-    g('all', g('ringBack', ringHalf(ref, true)) + planet + g('ringFront', ringHalf(ref, false)) + fxMarkup) +
+    g('all', g('ringBack', ringHalf(ref, true, frames)) + planet + g('ringFront', ringHalf(ref, false, frames)) + fxMarkup) +
     `</svg>`
   );
 }

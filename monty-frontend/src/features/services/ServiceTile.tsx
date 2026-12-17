@@ -1,6 +1,7 @@
 import { Badge, Box, Text, UnstyledButton } from '@mantine/core';
 import { useNavigate } from 'react-router-dom';
 import type { Icon } from '@tabler/icons-react';
+import { SketchFrame, seedOf } from '../../ui';
 import { haptic } from '../../lib/telegram';
 import type { ServiceDef } from './catalog';
 
@@ -12,7 +13,7 @@ interface ServiceTileProps {
   onClick: () => void;
 }
 
-/** Bank-app style service shortcut: tinted rounded square + short label. */
+/** Service shortcut: an icon in a pencil-ringed tinted circle + short label. */
 export function ServiceTile({ title, icon: Icon, tint, soon, onClick }: ServiceTileProps) {
   return (
     <UnstyledButton
@@ -28,20 +29,29 @@ export function ServiceTile({ title, icon: Icon, tint, soon, onClick }: ServiceT
           position: 'relative',
           width: 52,
           height: 52,
-          borderRadius: 16,
           display: 'grid',
           placeItems: 'center',
           color: tint,
-          background: `color-mix(in srgb, ${tint} 15%, var(--monty-surface))`,
           opacity: soon ? 0.75 : 1,
         }}
       >
-        <Icon size={26} stroke={1.8} />
+        <Box
+          aria-hidden
+          style={{
+            position: 'absolute',
+            inset: 1,
+            transform: 'translate(1.5px, 1.5px)',
+            borderRadius: '50%',
+            background: `color-mix(in srgb, ${tint} 16%, transparent)`,
+          }}
+        />
+        <SketchFrame shape="ellipse" size={{ width: 52, height: 52 }} seed={seedOf(title)} passes={1} strokeWidth={1.1} opacity={0.55} />
+        <Icon size={26} stroke={1.8} style={{ position: 'relative' }} />
         {soon && (
           <Badge
             size="xs"
             radius="sm"
-            style={{ position: 'absolute', top: -6, right: -10, background: tint, color: '#fff', textTransform: 'none', fontWeight: 600 }}
+            style={{ position: 'absolute', top: -6, right: -10, background: tint, color: 'var(--monty-surface)', textTransform: 'none', fontWeight: 600 }}
           >
             скоро
           </Badge>

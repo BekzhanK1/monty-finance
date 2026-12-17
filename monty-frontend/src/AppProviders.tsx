@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { AuthProvider } from './hooks/useAuth';
 import { queryClient } from './lib/queryClient';
-import { useTelegramColorScheme } from './lib/useTelegramUi';
+import { useTelegramChrome, useTelegramColorScheme } from './lib/useTelegramUi';
 import { VoiceProvider } from './features/voice/VoiceContext';
 import { mantineTheme } from './theme/mantineTheme';
 import { SnackbarProvider } from './ui/Snackbar';
@@ -14,6 +14,7 @@ const colorSchemeManager = localStorageColorSchemeManager({ key: 'monty-color-sc
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const telegramScheme = useTelegramColorScheme();
+  useTelegramChrome(telegramScheme);
   return (
     <MantineProvider
       theme={mantineTheme}

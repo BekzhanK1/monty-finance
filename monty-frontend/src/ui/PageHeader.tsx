@@ -1,7 +1,8 @@
-import { ActionIcon, Group, Stack, Text, Title } from '@mantine/core';
+import { ActionIcon, Box, Group, Stack, Text, Title } from '@mantine/core';
 import { IconChevronLeft } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { useTelegramBackButton } from '../lib/useTelegramUi';
+import { SketchUnderline } from './sketch';
 
 interface PageHeaderProps {
   title: ReactNode;
@@ -22,7 +23,10 @@ export function PageHeader({ title, subtitle, right, onBack }: PageHeaderProps) 
           </ActionIcon>
         )}
         <Stack gap={0} style={{ minWidth: 0 }}>
-          <Title order={1} fz={28} lh={1.15} lineClamp={1}>{title}</Title>
+          <Box style={{ display: 'inline-block', maxWidth: '100%', alignSelf: 'flex-start' }}>
+            <Title order={1} fz={28} lh={1.15} lineClamp={1}>{title}</Title>
+            <SketchUnderline />
+          </Box>
           {subtitle && <Text size="sm" style={{ color: 'var(--monty-hint)' }}>{subtitle}</Text>}
         </Stack>
       </Group>

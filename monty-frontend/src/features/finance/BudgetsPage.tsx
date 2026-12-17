@@ -1,22 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Box,
-  Button,
-  Container,
-  Drawer,
-  Group,
-  NumberInput,
-  Progress,
-  RingProgress,
-  Skeleton,
-  Stack,
-  Text,
-  UnstyledButton,
-} from '@mantine/core';
+import { Box, Button, Container, Group, Skeleton, Stack, Text, UnstyledButton } from '@mantine/core';
 import type { BudgetWithSpent } from '../../types';
 import { haptic } from '../../lib/telegram';
-import { useDashboard, useSettings, useUpdateBudgetLimit } from './queries';
+import { useDashboard, useSettings } from './queries';
 import {
   AmountText,
   CategoryIcon,
@@ -24,9 +11,14 @@ import {
   ListRow,
   PageHeader,
   Section,
+  SketchCircle,
+  SketchFrame,
+  SketchProgress,
+  SketchRing,
   formatMoney,
   groupTint,
 } from '../../ui';
+import { BudgetSheet } from './components/BudgetSheet';
 import { computeHomeSummary, type HomeSummary } from '../home/summary';
 
 /** Budget details: group rings, the overall budget and every category limit (tap to edit). */
@@ -97,7 +89,7 @@ function GroupRings({ summary }: { summary: HomeSummary }) {
 
   return (
     <Group grow gap="sm" align="stretch">
-      {rings.map(r => {
+      {rings.map((r, i) => {
         const over = r.totals.spent > r.totals.limit;
         return (
           <Group
@@ -105,16 +97,18 @@ function GroupRings({ summary }: { summary: HomeSummary }) {
             gap="sm"
             wrap="nowrap"
             p="sm"
-            style={{ borderRadius: 'var(--monty-radius-card)', background: 'var(--monty-surface)' }}
+            style={{ position: 'relative', borderRadius: 'var(--monty-radius-card)', background: 'var(--monty-surface)' }}
           >
-            <RingProgress
+            <SketchFrame radius={18} seed={60 + i} opacity={0.4} />
+            <SketchRing
               size={56}
-              thickness={6}
-              roundCaps
-              sections={[{ value: Math.min(100, r.totals.percent), color: over ? 'var(--monty-negative)' : r.color }]}
-              rootColor="color-mix(in srgb, var(--monty-text) 10%, transparent)"
-              label={<Text ta="center" fz={12} fw={700} className="monty-tabular">{Math.round(r.totals.percent)}%</Text>}
-            />
+              value={r.totals.percent}
+              color={over ? 'var(--monty-negative)' : r.color}
+              seed={70 + i * 5}
+              label={`${r.label}: потрачено ${Math.round(r.totals.percent)}%`}
+            >
+              <Text ta="center" fz={12} fw={700} className="monty-tabular">{Math.round(r.totals.percent)}%</Text>
+            </SketchRing>
             <Stack gap={0} style={{ minWidth: 0 }}>
               <Text size="sm" fw={600}>{r.label}</Text>
               <Text size="xs" className="monty-tabular" style={{ color: over ? 'var(--monty-negative)' : 'var(--monty-hint)' }}>
@@ -129,8 +123,9 @@ function GroupRings({ summary }: { summary: HomeSummary }) {
           gap={0}
           p="sm"
           justify="center"
-          style={{ borderRadius: 'var(--monty-radius-card)', background: 'var(--monty-surface)' }}
+          style={{ position: 'relative', borderRadius: 'var(--monty-radius-card)', background: 'var(--monty-surface)' }}
         >
+          <SketchFrame radius={18} seed={65} opacity={0.4} />
           <Text size="xs" style={{ color: 'var(--monty-hint)' }}>Отложено</Text>
           <AmountText value={summary.savings} tone="savings" fw={700} />
         </Stack>
@@ -171,20 +166,15 @@ function BudgetRow({ budget, divider, onClick }: { budget: BudgetWithSpent; divi
         <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
           <Group justify="space-between" wrap="nowrap" gap="xs">
             <Text fw={500} lineClamp={1}>{budget.category_name}</Text>
-            {isSavings ? (
-              <AmountText value={budget.spent} tone="savings" fw={600} />
-            ) : (
-              <AmountText value={budget.remaining} tone="auto" fw={600} />
-            )}
+            <BudgetAmount budget={budget} over={over} />
           </Group>
           {!isSavings && budget.limit_amount > 0 && (
             <>
-              <Progress
-                value={Math.min(100, percent)}
-                size={4}
-                radius="xl"
-                color={over || percent >= 90 ? 'var(--monty-negative)' : percent >= 70 ? 'var(--monty-warning)' : tint}
-                styles={{ root: { background: 'color-mix(in srgb, var(--monty-text) 8%, transparent)' } }}
+              <SketchProgress
+                value={percent}
+                color={barColor(percent, over, tint)}
+                seed={budget.category_id}
+                label={`${budget.category_name}: потрачено ${Math.round(percent)}% лимита`}
               />
               <Text size="xs" className="monty-tabular" style={{ color: 'var(--monty-hint)' }}>
                 {formatMoney(budget.spent)} из {formatMoney(budget.limit_amount)}
@@ -197,84 +187,19 @@ function BudgetRow({ budget, divider, onClick }: { budget: BudgetWithSpent; divi
   );
 }
 
-function BudgetSheet({ budget, onClose }: { budget: BudgetWithSpent | null; onClose: () => void }) {
-  const navigate = useNavigate();
-  const updateLimit = useUpdateBudgetLimit();
-  const [value, setValue] = useState<number | string>('');
-  const [lastId, setLastId] = useState<number | null>(null);
+function barColor(percent: number, over: boolean, tint: string): string {
+  if (over || percent >= 90) return 'var(--monty-negative)';
+  if (percent >= 70) return 'var(--monty-warning)';
+  return tint;
+}
 
-  // Reset the input when a different budget opens (state derived from props, no effect needed).
-  if (budget && budget.category_id !== lastId) {
-    setLastId(budget.category_id);
-    setValue(budget.limit_amount);
-  }
-
-  const save = async () => {
-    if (!budget) return;
-    const limit = typeof value === 'number' ? Math.max(0, Math.round(value)) : 0;
-    await updateLimit.mutateAsync({ categoryId: budget.category_id, limitAmount: limit });
-    haptic('success');
-    onClose();
-  };
-
+/** Remaining money; an overspent category is circled in red pencil that keeps trembling. */
+function BudgetAmount({ budget, over }: { budget: BudgetWithSpent; over: boolean }) {
+  if (budget.group === 'SAVINGS') return <AmountText value={budget.spent} tone="savings" fw={600} />;
+  if (!over) return <AmountText value={budget.remaining} tone="auto" fw={600} />;
   return (
-    <Drawer
-      opened={budget !== null}
-      onClose={onClose}
-      position="bottom"
-      size="auto"
-      radius="lg"
-      title={budget && (
-        <Group gap="sm">
-          <CategoryIcon icon={budget.category_icon} tint={groupTint(budget.group)} size={32} />
-          <Text fw={700} size="lg">{budget.category_name}</Text>
-        </Group>
-      )}
-      styles={{ body: { paddingBottom: 'calc(16px + var(--monty-safe-bottom))' } }}
-    >
-      {budget && (
-        <Stack gap="md">
-          <Group grow>
-            <Stack gap={0}>
-              <Text size="xs" style={{ color: 'var(--monty-hint)' }}>Потрачено</Text>
-              <AmountText value={budget.spent} fw={700} fz="lg" />
-            </Stack>
-            {budget.group !== 'SAVINGS' && (
-              <Stack gap={0}>
-                <Text size="xs" style={{ color: 'var(--monty-hint)' }}>Осталось</Text>
-                <AmountText value={budget.remaining} tone="auto" fw={700} fz="lg" />
-              </Stack>
-            )}
-          </Group>
-          <NumberInput
-            label="Лимит на период"
-            value={value}
-            onChange={setValue}
-            min={0}
-            step={1000}
-            thousandSeparator=" "
-            suffix=" ₸"
-            allowDecimal={false}
-            allowNegative={false}
-            size="md"
-          />
-          <Group grow>
-            <Button
-              variant="default"
-              size="md"
-              onClick={() => {
-                onClose();
-                navigate(`/transactions?category_id=${budget.category_id}`);
-              }}
-            >
-              Операции
-            </Button>
-            <Button size="md" loading={updateLimit.isPending} onClick={save}>
-              Сохранить
-            </Button>
-          </Group>
-        </Stack>
-      )}
-    </Drawer>
+    <SketchCircle color="var(--monty-negative)" motion="boil" seed={budget.category_id}>
+      <AmountText value={budget.remaining} tone="auto" fw={700} />
+    </SketchCircle>
   );
 }
