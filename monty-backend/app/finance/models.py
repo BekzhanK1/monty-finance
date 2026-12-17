@@ -1,8 +1,9 @@
 import uuid
-from datetime import datetime, date
-from sqlalchemy import Column, Integer, String, BigInteger, Boolean, ForeignKey, DateTime, Date, Enum as SQLEnum, event, false
+from datetime import datetime
+from sqlalchemy import Column, Index, Integer, String, BigInteger, Boolean, ForeignKey, DateTime, Date, Enum as SQLEnum, event, false
 from sqlalchemy.orm import Session, relationship, with_loader_criteria
 from app.core.config import Base
+from app.food.models._constants import MVP_HOUSEHOLD_ID
 import enum
 
 class CategoryGroup(str, enum.Enum):
@@ -46,6 +47,8 @@ class Category(Base):
 
 class MonthlyBudget(Base):
     __tablename__ = "monthly_budgets"
+    # A row is the limit in force from `period` on (see services/budget_limits.py).
+    __table_args__ = (Index("ix_monthly_budgets_category_period", "category_id", "period"),)
 
     id = Column(Integer, primary_key=True, index=True)
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=False)
@@ -53,6 +56,22 @@ class MonthlyBudget(Base):
     limit_amount = Column(Integer, nullable=False)
 
     category = relationship("Category", back_populates="budgets")
+
+class SalaryDayChange(Base):
+    """From `starts_on` periods begin on `salary_day`; set on `changed_on` (see services/salary_schedule.py).
+
+    Rows are history: a change never edits an earlier row, so past periods keep their boundaries.
+    """
+
+    __tablename__ = "finance_salary_day_changes"
+
+    id = Column(Integer, primary_key=True)
+    # Finance is single-household until M-05; salary_schedule reads MVP_HOUSEHOLD_ID only.
+    household_id = Column(Integer, nullable=False, default=MVP_HOUSEHOLD_ID, server_default=str(MVP_HOUSEHOLD_ID), index=True)
+    changed_on = Column(Date, nullable=False)
+    starts_on = Column(Date, nullable=False, index=True)
+    salary_day = Column(Integer, nullable=False)
+
 
 class Transaction(Base):
     __tablename__ = "transactions"

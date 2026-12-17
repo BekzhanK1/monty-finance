@@ -8,6 +8,13 @@ from app.finance.services.daily_budget import DayBudget, compute_day_budget, dai
 from app.finance.services.expense_parser import local_today
 from app.finance.services.summary_messages import build_evening_message, build_morning_message, days_word
 from app.finance.schemas import BudgetWithSpent
+from tests.finance_factory import base_salary_day
+
+
+@pytest.fixture(autouse=True)
+def notifications_on(monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "NOTIFICATIONS_ENABLED", True)
 
 
 def _budget(category_id: int, group: str, limit: int, spent: int, name: str = "Продукты") -> BudgetWithSpent:
@@ -68,7 +75,7 @@ def budgeted(db):
     db.add(Category(id=4, name="Кафе", group=CategoryGroup.COMFORT, type=TransactionType.EXPENSE, icon="☕"))
     db.add(MonthlyBudget(category_id=1, period=date(2026, 1, 1), limit_amount=200_000))
     db.add(MonthlyBudget(category_id=4, period=date(2026, 1, 1), limit_amount=100_000))
-    db.add(Settings(key="salary_day", value="1"))
+    db.add(base_salary_day(1))
     db.commit()
     return db
 

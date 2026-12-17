@@ -10,6 +10,13 @@ TODAY = date(2026, 11, 5)  # Thursday
 
 
 @pytest.fixture(autouse=True)
+def journal_on(monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "JOURNAL_ENABLED", True)
+    monkeypatch.setattr(settings, "NOTIFICATIONS_ENABLED", True)
+
+
+@pytest.fixture(autouse=True)
 def fixed_today(monkeypatch):
     for target in (
         "app.journal.routers.entries.local_today",

@@ -1,17 +1,19 @@
 from app.core.config import get_db
 from app.middleware.auth import get_current_user
-from app.finance.models import Category, MonthlyBudget, User
-from app.finance.services.database import get_financial_period
+from app.finance.models import Category, User
+from app.finance.services.budget_limits import current_budgets, set_category_limit
+from app.finance.services.expense_parser import local_today
+from app.finance.services.salary_schedule import change_salary_day, current_salary_day
 from app.finance.services.settings_service import SettingsService
 from app.finance.services import notification_settings
 from app.finance.services.notification_settings import NOTIFICATIONS, is_valid_time
 from app.finance.services.scheduler import SENDERS, apply_notification_schedule, send_food_tomorrow_reminder
+from app.core.config import settings as app_settings
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-router = APIRouter(prefix="/settings", tags=["Settings"])
+router = APIRouter(prefix="/settings", tags=["Settings"], dependencies=[Depends(get_current_user)])
 
 
 class SettingUpdate(BaseModel):
@@ -42,25 +44,35 @@ class BudgetConfigResponse(BaseModel):
 
 @router.get("", response_model=SettingsResponse)
 def get_settings(db: Session = Depends(get_db)):
-    settings = SettingsService.get_all_settings(db)
-    return settings
+    return {**SettingsService.get_all_settings(db), "salary_day": str(current_salary_day(db))}
+
+
+def _parse_salary_day(value: str) -> int:
+    day = int(value) if value.isdigit() else 0
+    if not 1 <= day <= 31:
+        raise HTTPException(status_code=422, detail="salary_day must be a day of month, 1-31")
+    return day
 
 
 @router.post("")
 def update_setting(setting: SettingUpdate, db: Session = Depends(get_db)):
-    allowed_keys = [
-        "target_amount",
-        "target_date",
-        "salary_day",
-        "total_budget",
-    ]
+    if setting.key == "salary_day":
+        # Kept as history: the new day starts at the next payday, past periods stay as they were.
+        change_salary_day(db, salary_day=_parse_salary_day(setting.value), today=local_today())
+        db.commit()
+        return {"success": True, "key": setting.key, "value": setting.value}
 
-    if setting.key not in allowed_keys:
-        return {"error": f"Key must be one of: {allowed_keys}"}
+    if setting.key not in SettingsService.SETTINGS_KEYS:
+        return {"error": f"Key must be one of: {[*SettingsService.SETTINGS_KEYS, 'salary_day']}"}
 
     SettingsService.set_setting(db, setting.key, setting.value)
 
     return {"success": True, "key": setting.key, "value": setting.value}
+
+
+def require_notifications_enabled() -> None:
+    if not app_settings.NOTIFICATIONS_ENABLED:
+        raise HTTPException(status_code=404, detail="Уведомления выключены")
 
 
 class NotificationItem(BaseModel):
@@ -74,7 +86,7 @@ class NotificationSettings(BaseModel):
     evening_ai: bool
 
 
-@router.get("/notifications", response_model=NotificationSettings)
+@router.get("/notifications", response_model=NotificationSettings, dependencies=[Depends(require_notifications_enabled)])
 def get_notifications(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -82,7 +94,7 @@ def get_notifications(
     return notification_settings.get_notification_settings(db)
 
 
-@router.put("/notifications", response_model=NotificationSettings)
+@router.put("/notifications", response_model=NotificationSettings, dependencies=[Depends(require_notifications_enabled)])
 def update_notifications(
     body: NotificationSettings,
     current_user: User = Depends(get_current_user),
@@ -100,7 +112,7 @@ def update_notifications(
     return notification_settings.get_notification_settings(db)
 
 
-@router.post("/notifications/{notification_id}/test")
+@router.post("/notifications/{notification_id}/test", dependencies=[Depends(require_notifications_enabled)])
 def send_test_notification(
     notification_id: str,
     current_user: User = Depends(get_current_user),
@@ -118,67 +130,24 @@ def send_test_notification(
 
 @router.get("/budgets", response_model=list[BudgetConfigResponse])
 def get_budget_config(db: Session = Depends(get_db)):
-    # Постоянные лимиты: берём по одному бюджетному лимиту на категорию (последний по period)
-    latest_budgets_subquery = (
-        db.query(
-            MonthlyBudget.category_id,
-            func.max(MonthlyBudget.period).label("max_period"),
+    return [
+        BudgetConfigResponse(
+            category_id=budget.category_id,
+            category_name=budget.category.name,
+            category_icon=budget.category.icon,
+            group=budget.category.group.value,
+            type=budget.category.type.value,
+            limit_amount=budget.limit_amount,
         )
-        .group_by(MonthlyBudget.category_id)
-        .subquery()
-    )
-
-    budgets = (
-        db.query(MonthlyBudget)
-        .join(
-            latest_budgets_subquery,
-            (MonthlyBudget.category_id == latest_budgets_subquery.c.category_id)
-            & (MonthlyBudget.period == latest_budgets_subquery.c.max_period),
-        )
-        .all()
-    )
-
-    result: list[BudgetConfigResponse] = []
-    for budget in budgets:
-        result.append(
-            BudgetConfigResponse(
-                category_id=budget.category_id,
-                category_name=budget.category.name,
-                category_icon=budget.category.icon,
-                group=budget.category.group.value,
-                type=budget.category.type.value,
-                limit_amount=budget.limit_amount,
-            )
-        )
-
-    return result
+        for budget in current_budgets(db)
+    ]
 
 
 @router.post("/budgets")
 def update_budget_config(config: BudgetConfig, db: Session = Depends(get_db)):
-    # Обновляем/создаём один актуальный лимит на категорию (игнорируя период как текущий)
-    latest_budget = (
-        db.query(MonthlyBudget)
-        .filter(MonthlyBudget.category_id == config.category_id)
-        .order_by(MonthlyBudget.period.desc())
-        .first()
-    )
-
-    if latest_budget:
-        latest_budget.limit_amount = config.limit_amount
-    else:
-        # Используем сегодняшнюю дату как period для совместимости, но далее period не имеет значения
-        from datetime import date
-
-        budget = MonthlyBudget(
-            category_id=config.category_id,
-            period=date.today(),
-            limit_amount=config.limit_amount,
-        )
-        db.add(budget)
-
+    # Applies from the current period on; earlier periods keep their limits.
+    set_category_limit(db, category_id=config.category_id, limit_amount=config.limit_amount)
     db.commit()
-
     return {"success": True}
 
 

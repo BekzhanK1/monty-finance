@@ -1,0 +1,64 @@
+# Tests for backend and frontend (AUDIT_REPORT H-05).
+# Runs on every pull request and before every deploy: deploy.yml calls this workflow and
+# deploys only when it passes. Linters are not here yet: ruff and eslint still report old
+# errors on main, so they join once those are fixed.
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: monty-backend
+    # Tests never talk to Telegram or OpenAI: keep the real keys out of CI.
+    env:
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_CHAT_ID: ""
+      OPENAI_API_KEY: ""
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11" # same as monty-backend/Dockerfile
+          cache: pip
+          cache-dependency-path: monty-backend/requirements*.txt
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Run pytest
+        run: python -m pytest -q -p no:cacheprovider
+
+  frontend:
+    name: Frontend typecheck, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: monty-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20" # same as monty-frontend/Dockerfile
+          cache: npm
+          cache-dependency-path: monty-frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        run: npm test
+      - name: Typecheck and build
+        run: npm run build

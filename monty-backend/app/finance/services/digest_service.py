@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, date, timedelta
 from typing import List, Dict
 from openai import OpenAI
@@ -10,6 +11,8 @@ from app.finance.services.daily_budget import compute_day_budget, local_day_wind
 from app.finance.services.expense_parser import local_today
 from app.finance.services.notification_settings import evening_ai_enabled
 from app.finance.services.summary_messages import build_evening_message, build_morning_message
+
+logger = logging.getLogger(__name__)
 
 _openai_client: OpenAI | None = None
 
@@ -229,15 +232,13 @@ def send_transaction_notification(
 ) -> bool:
     import asyncio
     from telegram import Bot
-    
-    print(f"[Telegram] Attempting to send notification...")
-    print(f"[Telegram] TELEGRAM_CHAT_ID: {settings.TELEGRAM_CHAT_ID}")
-    print(f"[Telegram] TELEGRAM_BOT_TOKEN set: {bool(settings.TELEGRAM_BOT_TOKEN)}")
-    
-    if not settings.TELEGRAM_CHAT_ID or not settings.TELEGRAM_BOT_TOKEN:
-        print(f"[Telegram] SKIPPED - missing chat_id or bot_token")
+
+    if not settings.NOTIFICATIONS_ENABLED:
         return False
-    
+    if not settings.TELEGRAM_CHAT_ID or not settings.TELEGRAM_BOT_TOKEN:
+        logger.info("transaction notification skipped: telegram is not configured")
+        return False
+
     async def _send():
         today_total = get_today_total(db)
         bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
@@ -247,18 +248,11 @@ def send_transaction_notification(
         if comment:
             text += f"\n📝 {comment}"
         text += f"\n\n📊 Потрачено за день: {today_total:,} ₸"
-        
-        print(f"[Telegram] Sending message to {settings.TELEGRAM_CHAT_ID}...")
-        await bot.send_message(
-            chat_id=settings.TELEGRAM_CHAT_ID,
-            text=text,
-            parse_mode="HTML"
-        )
-        print(f"[Telegram] SUCCESS - message sent")
-    
+        await bot.send_message(chat_id=settings.TELEGRAM_CHAT_ID, text=text, parse_mode="HTML")
+
     try:
         asyncio.run(_send())
         return True
-    except Exception as e:
-        print(f"[Telegram] ERROR: {e}")
+    except Exception:
+        logger.exception("transaction notification failed")
         return False

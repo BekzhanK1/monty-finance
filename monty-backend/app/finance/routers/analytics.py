@@ -13,10 +13,10 @@ from app.finance.services import analytics_service as av2
 from app.finance.services.budget_period_service import (
     build_budgets_with_spent,
     date_range_to_datetimes,
-    query_latest_budgets,
 )
-from app.finance.services.database import get_financial_period
-from app.finance.services.settings_service import SettingsService
+from app.finance.services.budget_limits import limits_as_of
+from app.finance.services.expense_parser import local_today
+from app.finance.services.salary_schedule import load_schedule
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
@@ -271,23 +271,18 @@ def _txs_between(db: Session, start: date, end: date) -> list[av2.Tx]:
 
 def _resolve_period(db: Session, start_date: Optional[str], end_date: Optional[str], today: date):
     """Explicit range, or the current salary-to-salary period. Returns (start, end, previous range)."""
-    salary_day = SettingsService.get_salary_day(db)
+    schedule = load_schedule(db)
     if not start_date and not end_date:
-        start, end = get_financial_period(today, salary_day)
-        prev = get_financial_period(start - timedelta(days=1), salary_day)
-        return start, end, prev
+        start, end = schedule.period(today)
+        return start, end, schedule.period(start - timedelta(days=1))
     start = _parse_boundary_date(start_date, today - timedelta(days=29))
     end = _parse_boundary_date(end_date, today)
     if start > end:
         start, end = end, start
-    if (start, end) == get_financial_period(start, salary_day):
-        return start, end, get_financial_period(start - timedelta(days=1), salary_day)
+    if (start, end) == schedule.period(start):
+        return start, end, schedule.period(start - timedelta(days=1))
     length = (end - start).days + 1
     return start, end, (start - timedelta(days=length), start - timedelta(days=1))
-
-
-def _expense_limits(db: Session) -> dict[int, int]:
-    return {b.category_id: b.limit_amount for b in query_latest_budgets(db).all()}
 
 
 @router.get("/overview")
@@ -298,7 +293,7 @@ def analytics_overview(
     db: Session = Depends(get_db),
 ):
     """Everything the analytics screen shows for one period (default: current salary period)."""
-    today = av2.local_day(datetime.utcnow())
+    today = local_today()
     start, end, (prev_start, prev_end) = _resolve_period(db, start_date, end_date, today)
     period = av2.Period(start=start, end=end, today=today)
 
@@ -306,7 +301,7 @@ def analytics_overview(
     prev_txs = _txs_between(db, prev_start, prev_end)
     history = _txs_between(db, start - timedelta(days=HISTORY_DAYS), start - timedelta(days=1))
 
-    limits = _expense_limits(db)
+    limits = limits_as_of(db, end)
     groups_by_cat = {c.id: c.group for c in db.query(Category).all()}
     budget_limit = sum(
         amount for cat_id, amount in limits.items()
@@ -352,13 +347,13 @@ def analytics_trends(
     db: Session = Depends(get_db),
 ):
     """Totals for the last N salary periods, oldest first."""
-    today = av2.local_day(datetime.utcnow())
-    salary_day = SettingsService.get_salary_day(db)
+    today = local_today()
+    schedule = load_schedule(db)
     ranges = []
-    start, end = get_financial_period(today, salary_day)
+    start, end = schedule.period(today)
     for _ in range(periods):
         ranges.append((start, end))
-        start, end = get_financial_period(start - timedelta(days=1), salary_day)
+        start, end = schedule.period(start - timedelta(days=1))
     ranges.reverse()
 
     txs = _txs_between(db, ranges[0][0], ranges[-1][1])

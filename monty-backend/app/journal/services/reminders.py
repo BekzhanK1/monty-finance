@@ -80,7 +80,7 @@ def apply_user_reminder(scheduler, db: Session, user_id: int) -> None:
     # Remove first: on a not-yet-started scheduler replace_existing keeps a stale pending job.
     if scheduler.get_job(job_id):
         scheduler.remove_job(job_id)
-    if not config.reminder_enabled:
+    if not (settings.NOTIFICATIONS_ENABLED and config.reminder_enabled):
         return
     hour, minute = (int(x) for x in config.reminder_time.split(":"))
     scheduler.add_job(
