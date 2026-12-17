@@ -1,43 +1,61 @@
+"""Login: Telegram Mini App initData check, dev login and JWT issue/verify."""
+
 import hashlib
 import hmac
 import json
+import logging
+import time
 from datetime import datetime, timedelta
 from typing import Optional
+from urllib.parse import parse_qsl
 
-import httpx
 from app.core.config import settings
 from app.finance.models import User
 from app.food.models._constants import MVP_HOUSEHOLD_ID
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
+logger = logging.getLogger(__name__)
 
-def parse_telegram_init_data(init_data: str) -> dict:
-    from urllib.parse import unquote
-    params = {}
-    for item in init_data.split("&"):
-        if "=" in item:
-            key, value = item.split("=", 1)
-            params[key] = unquote(value)
-    return params
+# How old a signed initData may be. The app logs in when it opens, so a day is plenty.
+TELEGRAM_AUTH_MAX_AGE_SECONDS = 24 * 3600
+# Tolerated difference between Telegram's clock and ours for auth_date in the future.
+TELEGRAM_AUTH_CLOCK_SKEW_SECONDS = 60
 
 
-def validate_telegram_auth(init_data: str) -> Optional[dict]:
+def _telegram_signature(fields: dict[str, str], bot_token: str) -> str:
+    """HMAC from https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app"""
+    check_string = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    return hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
+
+
+def _is_fresh(auth_date: str, now: float) -> bool:
     try:
-        params = parse_telegram_init_data(init_data)
-        
-        user_data = {}
-        if "user" in params:
-            user_data = json.loads(params["user"])
+        age = now - int(auth_date)
+    except ValueError:
+        return False
+    return -TELEGRAM_AUTH_CLOCK_SKEW_SECONDS <= age <= TELEGRAM_AUTH_MAX_AGE_SECONDS
 
-        return {
-            "telegram_id": int(user_data.get("id", 0)),
-            "first_name": user_data.get("first_name", "User"),
-            "last_name": user_data.get("last_name"),
-            "username": user_data.get("username"),
-        }
-    except Exception as e:
-        print(f"[auth] validate_telegram_auth: exception while validating: {e}")
+
+def validate_telegram_auth(init_data: str, *, bot_token: str, now: float) -> Optional[dict]:
+    """Returns the Telegram user from initData only if Telegram signed it recently."""
+    if not bot_token or not init_data:
+        return None
+    fields = dict(parse_qsl(init_data, keep_blank_values=True))
+    received_hash = fields.pop("hash", "")
+    expected_hash = _telegram_signature(fields, bot_token)
+    if not hmac.compare_digest(received_hash, expected_hash):
+        logger.info("telegram auth rejected: bad signature")
+        return None
+    if not _is_fresh(fields.get("auth_date", ""), now):
+        logger.info("telegram auth rejected: stale auth_date")
+        return None
+    try:
+        user = json.loads(fields["user"])
+        return {"telegram_id": int(user["id"]), "first_name": user.get("first_name") or "User"}
+    except (KeyError, TypeError, ValueError):
+        logger.info("telegram auth rejected: no user in signed data")
         return None
 
 
@@ -61,18 +79,8 @@ def verify_token(token: str) -> Optional[dict]:
         return None
 
 
-def authenticate_dev_user(db: Session, user_id: int) -> Optional[dict]:
-    if not settings.ENABLE_DEV_AUTH:
-        return None
-
-    user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
-        return None
-
-    access_token = create_access_token(
-        {"sub": str(user.id), "telegram_id": user.telegram_id}
-    )
-
+def _token_response(user: User) -> dict:
+    access_token = create_access_token({"sub": str(user.id), "telegram_id": user.telegram_id})
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -81,26 +89,28 @@ def authenticate_dev_user(db: Session, user_id: int) -> Optional[dict]:
     }
 
 
-def authenticate_telegram_user(db: Session, init_data: str) -> Optional[dict]:
-    # NOTE: simplified auth for development: accept empty or invalid init_data
-    telegram_data = validate_telegram_auth(init_data) if init_data else None
+def authenticate_dev_user(db: Session, user_id: int) -> Optional[dict]:
+    if not settings.ENABLE_DEV_AUTH:
+        return None
 
-    if not telegram_data:
-        print(
-            "[auth] authenticate_telegram_user: no valid init_data, falling back to dev user"
-        )
-        telegram_data = {
-            "telegram_id": 0,
-            "first_name": "User",
-            "last_name": None,
-            "username": None,
-        }
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
+        return None
+
+    return _token_response(user)
+
+
+def authenticate_telegram_user(db: Session, init_data: str) -> Optional[dict]:
+    """Logs in an allowlisted user from Telegram-signed initData; None means 403."""
+    telegram_data = validate_telegram_auth(
+        init_data, bot_token=settings.TELEGRAM_BOT_TOKEN, now=time.time()
+    )
+    if telegram_data is None:
+        return None
 
     telegram_id = telegram_data["telegram_id"]
-
-    # TODO: FIX THIS FOR PRODUCTION
     if telegram_id not in settings.allowed_telegram_ids:
-        print(f"[auth] authenticate_telegram_user: user {telegram_id} not in allowed_telegram_ids")
+        logger.info("telegram auth rejected: telegram_id=%s not allowed", telegram_id)
         return None
 
     user = db.query(User).filter(User.telegram_id == telegram_id).first()
@@ -122,13 +132,4 @@ def authenticate_telegram_user(db: Session, init_data: str) -> Optional[dict]:
             user.household_id = MVP_HOUSEHOLD_ID
         db.commit()
 
-    access_token = create_access_token(
-        {"sub": str(user.id), "telegram_id": user.telegram_id}
-    )
-
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "user_id": user.id,
-        "first_name": user.first_name,
-    }
+    return _token_response(user)

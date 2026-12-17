@@ -1,7 +1,6 @@
 from app.core.config import get_db
 from app.middleware.auth import get_current_user
 from app.finance.models import Category, MonthlyBudget, User
-from app.finance.services.database import get_financial_period
 from app.finance.services.settings_service import SettingsService
 from app.finance.services import notification_settings
 from app.finance.services.notification_settings import NOTIFICATIONS, is_valid_time
@@ -11,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-router = APIRouter(prefix="/settings", tags=["Settings"])
+router = APIRouter(prefix="/settings", tags=["Settings"], dependencies=[Depends(get_current_user)])
 
 
 class SettingUpdate(BaseModel):

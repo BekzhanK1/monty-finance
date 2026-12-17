@@ -3,12 +3,13 @@ from typing import List
 from app.core.config import get_db
 from app.finance.models import INCLUDE_HIDDEN, Category, MonthlyBudget, Transaction
 from app.finance.schemas import CategoryCreate, CategoryResponse, CategoryUpdate
-from app.finance.services.database import get_financial_period
-from app.finance.services.settings_service import SettingsService
+from app.middleware.auth import get_current_user
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-router = APIRouter(prefix="/categories", tags=["Categories"])
+router = APIRouter(
+    prefix="/categories", tags=["Categories"], dependencies=[Depends(get_current_user)]
+)
 
 
 @router.get("", response_model=List[CategoryResponse])
