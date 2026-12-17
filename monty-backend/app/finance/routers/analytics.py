@@ -13,8 +13,8 @@ from app.finance.services import analytics_service as av2
 from app.finance.services.budget_period_service import (
     build_budgets_with_spent,
     date_range_to_datetimes,
-    query_latest_budgets,
 )
+from app.finance.services.budget_limits import limits_as_of
 from app.finance.services.database import get_financial_period
 from app.finance.services.settings_service import SettingsService
 
@@ -286,10 +286,6 @@ def _resolve_period(db: Session, start_date: Optional[str], end_date: Optional[s
     return start, end, (start - timedelta(days=length), start - timedelta(days=1))
 
 
-def _expense_limits(db: Session) -> dict[int, int]:
-    return {b.category_id: b.limit_amount for b in query_latest_budgets(db).all()}
-
-
 @router.get("/overview")
 def analytics_overview(
     start_date: Optional[str] = Query(None),
@@ -306,7 +302,7 @@ def analytics_overview(
     prev_txs = _txs_between(db, prev_start, prev_end)
     history = _txs_between(db, start - timedelta(days=HISTORY_DAYS), start - timedelta(days=1))
 
-    limits = _expense_limits(db)
+    limits = limits_as_of(db, end)
     groups_by_cat = {c.id: c.group for c in db.query(Category).all()}
     budget_limit = sum(
         amount for cat_id, amount in limits.items()

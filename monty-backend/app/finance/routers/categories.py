@@ -3,6 +3,7 @@ from typing import List
 from app.core.config import get_db
 from app.finance.models import INCLUDE_HIDDEN, Category, MonthlyBudget, Transaction
 from app.finance.schemas import CategoryCreate, CategoryResponse, CategoryUpdate
+from app.finance.services.budget_limits import set_category_limit
 from app.finance.services.database import get_financial_period
 from app.finance.services.settings_service import SettingsService
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,26 +22,11 @@ def get_categories(db: Session = Depends(get_db)):
 def create_category(category_data: CategoryCreate, db: Session = Depends(get_db)):
     category = Category(**category_data.model_dump())
     db.add(category)
+    db.flush()
+    # A zero limit lists the new category in the current period's budgets.
+    set_category_limit(db, category_id=category.id, limit_amount=0)
     db.commit()
     db.refresh(category)
-
-    # Automatically create a budget entry for the new category with zero limit (constant budget per category)
-    from datetime import date
-
-    existing_budget = (
-        db.query(MonthlyBudget)
-        .filter(MonthlyBudget.category_id == category.id)
-        .first()
-    )
-    if not existing_budget:
-        budget = MonthlyBudget(
-            category_id=category.id,
-            period=date.today(),
-            limit_amount=0,
-        )
-        db.add(budget)
-        db.commit()
-
     return category
 
 

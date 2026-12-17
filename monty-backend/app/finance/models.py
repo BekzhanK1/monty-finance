@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, date
-from sqlalchemy import Column, Integer, String, BigInteger, Boolean, ForeignKey, DateTime, Date, Enum as SQLEnum, event, false
+from sqlalchemy import Column, Index, Integer, String, BigInteger, Boolean, ForeignKey, DateTime, Date, Enum as SQLEnum, event, false
 from sqlalchemy.orm import Session, relationship, with_loader_criteria
 from app.core.config import Base
 import enum
@@ -46,6 +46,8 @@ class Category(Base):
 
 class MonthlyBudget(Base):
     __tablename__ = "monthly_budgets"
+    # A row is the limit in force from `period` on (see services/budget_limits.py).
+    __table_args__ = (Index("ix_monthly_budgets_category_period", "category_id", "period"),)
 
     id = Column(Integer, primary_key=True, index=True)
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=False)
