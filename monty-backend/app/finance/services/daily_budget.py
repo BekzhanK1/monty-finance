@@ -11,9 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.finance.schemas import BudgetWithSpent
 from app.finance.services.budget_period_service import build_budgets_with_spent, date_range_to_datetimes, spent_by_category_between
-from app.finance.services.database import get_financial_period
 from app.finance.services.expense_parser import APP_TIMEZONE, local_today
-from app.finance.services.settings_service import SettingsService
+from app.finance.services.salary_schedule import financial_period
 
 SPENDING_GROUPS = ("BASE", "COMFORT")
 # ±5 percentage points of the elapsed time counts as "on pace" (same rule as the dashboard).
@@ -128,7 +127,7 @@ class DayBudget:
 
 def compute_day_budget(db: Session, day: date | None = None) -> DayBudget:
     day = day or local_today()
-    period_start, period_end = get_financial_period(day, SettingsService.get_salary_day(db))
+    period_start, period_end = financial_period(db, day)
     budgets = build_budgets_with_spent(db, *date_range_to_datetimes(period_start, period_end))
     spending = [b for b in budgets if b.group in SPENDING_GROUPS]
     yesterday = day - timedelta(days=1)

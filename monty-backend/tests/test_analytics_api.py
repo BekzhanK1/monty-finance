@@ -1,7 +1,8 @@
 from datetime import date, datetime, timedelta
 
-from app.finance.models import MonthlyBudget, Settings, Transaction
+from app.finance.models import MonthlyBudget, Transaction
 from app.finance.services.analytics_service import local_day
+from tests.finance_factory import base_salary_day
 
 
 def _add(db, cat, amount, day: date, comment=None):
@@ -11,7 +12,7 @@ def _add(db, cat, amount, day: date, comment=None):
 
 
 def test_overview_defaults_to_salary_period(client, db):
-    db.add(Settings(key="salary_day", value="1"))
+    db.add(base_salary_day(1))
     db.add(MonthlyBudget(category_id=1, period=date(2026, 1, 1), limit_amount=100_000))
     today = local_day(datetime.utcnow())
     start = today.replace(day=1)
@@ -44,7 +45,7 @@ def test_overview_custom_range_compares_with_previous_window(client, db):
 
 
 def test_trends_returns_oldest_first(client, db):
-    db.add(Settings(key="salary_day", value="1"))
+    db.add(base_salary_day(1))
     today = local_day(datetime.utcnow())
     _add(db, 1, 5_000, today.replace(day=1))
     db.commit()

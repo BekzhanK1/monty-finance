@@ -12,9 +12,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Query, Session
 
 from app.finance.models import MonthlyBudget
-from app.finance.services.database import get_financial_period
 from app.finance.services.expense_parser import local_today
-from app.finance.services.settings_service import SettingsService
+from app.finance.services.salary_schedule import financial_period
 
 
 def budgets_as_of(db: Session, day: date) -> Query:
@@ -41,7 +40,7 @@ def current_budgets(db: Session) -> Query:
 
 def set_category_limit(db: Session, *, category_id: int, limit_amount: int) -> MonthlyBudget:
     """Sets the limit from the current period on; repeated changes in one period edit one row."""
-    period_start, _ = get_financial_period(local_today(), SettingsService.get_salary_day(db))
+    period_start, _ = financial_period(db, local_today())
     row = (
         db.query(MonthlyBudget)
         .filter(MonthlyBudget.category_id == category_id, MonthlyBudget.period >= period_start)

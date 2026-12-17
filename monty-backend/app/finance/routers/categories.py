@@ -4,8 +4,6 @@ from app.core.config import get_db
 from app.finance.models import INCLUDE_HIDDEN, Category, MonthlyBudget, Transaction
 from app.finance.schemas import CategoryCreate, CategoryResponse, CategoryUpdate
 from app.finance.services.budget_limits import set_category_limit
-from app.finance.services.database import get_financial_period
-from app.finance.services.settings_service import SettingsService
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 

@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 class SettingsService:
     # Список ключей настройки — всё хранится только в БД (таблица settings).
     # Значения задаются через UI (настройки), в коде дефолтов нет.
-    SETTINGS_KEYS = ("target_amount", "target_date", "salary_day", "total_budget")
+    # salary_day lives in finance_salary_day_changes (services/salary_schedule.py).
+    SETTINGS_KEYS = ("target_amount", "target_date", "total_budget")
 
     @staticmethod
     def get_setting(db: Session, key: str) -> Optional[str]:
@@ -43,11 +44,6 @@ class SettingsService:
     def get_target_date(db: Session) -> str:
         val = SettingsService.get_setting(db, "target_date")
         return val or ""
-
-    @staticmethod
-    def get_salary_day(db: Session) -> int:
-        val = SettingsService.get_setting(db, "salary_day")
-        return int(val) if val else 1
 
     @staticmethod
     def get_total_budget(db: Session) -> int:

@@ -4,8 +4,9 @@ from datetime import date
 
 import pytest
 
-from app.finance.models import MonthlyBudget, Settings
+from app.finance.models import MonthlyBudget
 from app.finance.services.budget_limits import limits_as_of
+from tests.finance_factory import base_salary_day
 
 TODAY = date(2026, 3, 15)
 MARCH = {"start_date": "2026-03-01", "end_date": "2026-03-31"}
@@ -16,7 +17,7 @@ FEBRUARY = {"start_date": "2026-02-01", "end_date": "2026-02-28"}
 def march(db, monkeypatch):
     """Salary on the 1st, today is mid-March."""
     monkeypatch.setattr("app.finance.services.budget_limits.local_today", lambda: TODAY)
-    db.add(Settings(key="salary_day", value="1"))
+    db.add(base_salary_day(1))
     db.commit()
 
 

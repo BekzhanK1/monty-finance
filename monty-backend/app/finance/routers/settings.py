@@ -2,7 +2,8 @@ from app.core.config import get_db
 from app.middleware.auth import get_current_user
 from app.finance.models import Category, User
 from app.finance.services.budget_limits import current_budgets, set_category_limit
-from app.finance.services.database import get_financial_period
+from app.finance.services.expense_parser import local_today
+from app.finance.services.salary_schedule import change_salary_day, current_salary_day
 from app.finance.services.settings_service import SettingsService
 from app.finance.services import notification_settings
 from app.finance.services.notification_settings import NOTIFICATIONS, is_valid_time
@@ -42,21 +43,26 @@ class BudgetConfigResponse(BaseModel):
 
 @router.get("", response_model=SettingsResponse)
 def get_settings(db: Session = Depends(get_db)):
-    settings = SettingsService.get_all_settings(db)
-    return settings
+    return {**SettingsService.get_all_settings(db), "salary_day": str(current_salary_day(db))}
+
+
+def _parse_salary_day(value: str) -> int:
+    day = int(value) if value.isdigit() else 0
+    if not 1 <= day <= 31:
+        raise HTTPException(status_code=422, detail="salary_day must be a day of month, 1-31")
+    return day
 
 
 @router.post("")
 def update_setting(setting: SettingUpdate, db: Session = Depends(get_db)):
-    allowed_keys = [
-        "target_amount",
-        "target_date",
-        "salary_day",
-        "total_budget",
-    ]
+    if setting.key == "salary_day":
+        # Kept as history: the new day starts at the next payday, past periods stay as they were.
+        change_salary_day(db, salary_day=_parse_salary_day(setting.value), today=local_today())
+        db.commit()
+        return {"success": True, "key": setting.key, "value": setting.value}
 
-    if setting.key not in allowed_keys:
-        return {"error": f"Key must be one of: {allowed_keys}"}
+    if setting.key not in SettingsService.SETTINGS_KEYS:
+        return {"error": f"Key must be one of: {[*SettingsService.SETTINGS_KEYS, 'salary_day']}"}
 
     SettingsService.set_setting(db, setting.key, setting.value)
 
