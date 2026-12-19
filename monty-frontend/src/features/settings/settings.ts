@@ -42,11 +42,26 @@ export function groupCategories(budgets: BudgetConfig[]): CategoryGroup[] {
     .filter(g => g.items.length > 0);
 }
 
-/** Sum of BASE and COMFORT limits: what the categories plan to spend per month. */
+/** Sum of BASE and COMFORT limits: what the categories plan to spend per period. */
 export function plannedSpending(budgets: BudgetConfig[]): number {
   return budgets
     .filter(b => isBudgetGroup(b.group) && SPENDING_GROUPS.includes(b.group))
     .reduce((sum, b) => sum + b.limit_amount, 0);
+}
+
+/** Sum of SAVINGS limits: what the categories plan to put aside per period. */
+export function plannedSavings(budgets: BudgetConfig[]): number {
+  return budgets.filter(b => b.group === 'SAVINGS').reduce((sum, b) => sum + b.limit_amount, 0);
+}
+
+/** Expected income not yet given a job by the plan; null when the income is not set. */
+export function unallocated(expectedIncome: number, spending: number, savings: number): number | null {
+  return expectedIncome > 0 ? expectedIncome - spending - savings : null;
+}
+
+/** Income categories are always "Доход"; everything else is an expense. */
+export function kindForGroup(group: BudgetGroup): CategoryKind {
+  return group === 'INCOME' ? 'INCOME' : 'EXPENSE';
 }
 
 export function draftFromBudget(b: BudgetConfig): CategoryDraft {
@@ -55,13 +70,13 @@ export function draftFromBudget(b: BudgetConfig): CategoryDraft {
     name: b.category_name,
     icon: b.category_icon,
     group: isBudgetGroup(b.group) ? b.group : 'BASE',
-    type: isCategoryKind(b.type) ? b.type : 'EXPENSE',
+    type: isBudgetGroup(b.group) ? kindForGroup(b.group) : isCategoryKind(b.type) ? b.type : 'EXPENSE',
     limit: b.limit_amount,
   };
 }
 
 export function newDraft(group: BudgetGroup): CategoryDraft {
-  return { id: null, name: '', icon: '📦', group, type: group === 'INCOME' ? 'INCOME' : 'EXPENSE', limit: 0 };
+  return { id: null, name: '', icon: '📦', group, type: kindForGroup(group), limit: 0 };
 }
 
 /** The first problem with a draft, in words for the user; null when it can be saved. */

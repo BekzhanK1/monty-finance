@@ -10,6 +10,7 @@ import { computeHomeSummary } from './summary';
 import { montySays } from './montyMood';
 import { MoneyCard } from './components/MoneyCard';
 import { QuickActions } from './components/QuickActions';
+import { HelpButton } from '../help/HelpButton';
 
 function greeting(now = new Date()): string {
   const h = now.getHours();
@@ -53,6 +54,7 @@ export function HomePage() {
             <Text fw={600} fz={20} lh={1.2} lineClamp={1} style={{ fontFamily: 'var(--monty-font-serif)' }}>{user?.first_name ?? 'Монти'}</Text>
           </Stack>
         </Group>
+        <HelpButton topic="home" />
       </Group>
 
       <Stack gap="lg" mt="sm">
@@ -74,7 +76,7 @@ export function HomePage() {
         <QuickActions />
 
         {goal && goal.target_amount > 0 && goalPercent !== undefined && (
-          <Section title="Цель" padded>
+          <Section title="Цель" padded action={{ label: 'Изменить', onClick: () => navigate('/settings') }}>
             <Group justify="space-between" align="flex-end" mb={8} wrap="nowrap">
               <Stack gap={0}>
                 <AmountText value={goal.current_savings} fz={22} fw={700} tone="savings" />
@@ -86,7 +88,7 @@ export function HomePage() {
             {goal.days_remaining > 0 && (
               <Text size="xs" mt={8} style={{ color: 'var(--monty-hint)' }}>
                 {`${goal.days_remaining} ${pluralRu(goal.days_remaining, ['день', 'дня', 'дней'])} до цели`}
-                {goal.daily_needed > 0 ? ` · откладывать ${formatMoney(goal.daily_needed)} в день` : ''}
+                {goal.monthly_needed > 0 ? ` · откладывать ${formatMoney(goal.monthly_needed)} в месяц` : ''}
               </Text>
             )}
           </Section>

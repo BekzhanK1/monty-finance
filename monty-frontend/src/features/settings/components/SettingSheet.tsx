@@ -6,10 +6,13 @@ import { settingProblem } from '../settings';
 import type { SettingKey } from '../types';
 
 const FIELDS: Record<SettingKey, { title: string; label: string; hint?: string; kind: 'money' | 'day' | 'date' }> = {
-  total_budget: { title: 'Семейный бюджет', label: 'Сумма на месяц', kind: 'money' },
+  expected_income: {
+    title: 'Ожидаемый доход', label: 'Сколько приходит за период', kind: 'money',
+    hint: 'Все зарплаты пары от зарплаты до зарплаты. Нужен, чтобы видеть нераспределённые деньги',
+  },
   salary_day: {
-    title: 'День зарплаты', label: 'С этого числа начинается бюджетный месяц', kind: 'day',
-    hint: 'Новый день действует со следующей зарплаты, прошлые месяцы не меняются',
+    title: 'День зарплаты', label: 'С этого числа начинается бюджетный период', kind: 'day',
+    hint: 'Новый день действует со следующей зарплаты, прошлые периоды не меняются',
   },
   target_amount: { title: 'Сумма цели', label: 'Сколько хотите накопить', kind: 'money' },
   target_date: { title: 'Дата цели', label: 'К какому дню', kind: 'date' },

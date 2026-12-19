@@ -8,7 +8,7 @@ class SettingsService:
     # Список ключей настройки — всё хранится только в БД (таблица settings).
     # Значения задаются через UI (настройки), в коде дефолтов нет.
     # salary_day lives in finance_salary_day_changes (services/salary_schedule.py).
-    SETTINGS_KEYS = ("target_amount", "target_date", "total_budget")
+    SETTINGS_KEYS = ("target_amount", "target_date", "expected_income")
 
     @staticmethod
     def get_setting(db: Session, key: str) -> Optional[str]:
@@ -46,6 +46,7 @@ class SettingsService:
         return val or ""
 
     @staticmethod
-    def get_total_budget(db: Session) -> int:
-        val = SettingsService.get_setting(db, "total_budget")
+    def get_expected_income(db: Session) -> int:
+        """Income the couple expects per salary period; 0 = not set."""
+        val = SettingsService.get_setting(db, "expected_income")
         return int(val) if val else 0

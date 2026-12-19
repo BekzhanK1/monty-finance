@@ -1,5 +1,5 @@
 import { Container, Skeleton, Stack } from '@mantine/core';
-import { IconBell, IconDownload } from '@tabler/icons-react';
+import { IconBell, IconDownload, IconHelpCircle } from '@tabler/icons-react';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { haptic } from '../../lib/telegram';
@@ -8,12 +8,13 @@ import { useSecretTap } from '../deferred/secretTap';
 import { useCategories, useSettings } from '../finance/queries';
 import { CategorySections } from './components/CategorySections';
 import { CategorySheet } from './components/CategorySheet';
-import { MoneySections } from './components/MoneySections';
+import { BudgetSection, GoalSection } from './components/MoneySections';
 import { SettingSheet } from './components/SettingSheet';
 import { FEATURES } from '../../lib/features';
 import { transactionsApi } from '../../services/finance';
 import { useBudgetConfigs } from './queries';
-import { plannedSpending, withLimits } from './settings';
+import { plannedSavings, plannedSpending, withLimits } from './settings';
+import { HelpButton } from '../help/HelpButton';
 import type { CategoryDraft, SettingKey } from './types';
 
 export function SettingsPage() {
@@ -33,7 +34,7 @@ export function SettingsPage() {
 
   return (
     <Container size="sm" pb="var(--monty-page-pb)">
-      <PageHeader title={<span onClick={openDeferred}>Настройки</span>} />
+      <PageHeader title={<span onClick={openDeferred}>Настройки</span>} right={<HelpButton topic="budget" />} />
       <Stack gap="lg" mt="sm">
         {FEATURES.notifications && (
           <Section>
@@ -49,14 +50,18 @@ export function SettingsPage() {
           <Stack gap="lg"><Skeleton h={170} radius="lg" /><Skeleton h={120} radius="lg" /><Skeleton h={220} radius="lg" /></Stack>
         ) : (
           <>
-            <MoneySections settings={settings.data} plannedSpending={plannedSpending(rows)}
+            <BudgetSection settings={settings.data} plannedSpending={plannedSpending(rows)} plannedSavings={plannedSavings(rows)}
               onEdit={key => { haptic('light'); setField(key); }} />
+            {/* Limits change often, the goal rarely: categories come first. */}
             <CategorySections budgets={rows}
               onEdit={draft => { haptic('light'); setCategory(draft); }} />
+            <GoalSection settings={settings.data} onEdit={key => { haptic('light'); setField(key); }} />
           </>
         )}
         <Section>
-          <ListRow leading={<IconDownload size={22} style={{ color: 'var(--monty-accent)' }} />} title="Экспорт в CSV"
+          <ListRow leading={<IconHelpCircle size={22} style={{ color: 'var(--monty-accent)' }} />} title="Как считает Монти"
+            subtitle="Период, план, остаток на день, аналитика" chevron onClick={() => navigate('/how')} />
+          <ListRow divider leading={<IconDownload size={22} style={{ color: 'var(--monty-accent)' }} />} title="Экспорт в CSV"
             subtitle="Все операции" chevron onClick={() => void transactionsApi.exportCsv()} />
         </Section>
       </Stack>

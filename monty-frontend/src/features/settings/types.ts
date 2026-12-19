@@ -9,9 +9,9 @@ export interface CategoryDraft {
   icon: string;
   group: BudgetGroup;
   type: CategoryKind;
-  /** Monthly limit, ₸; 0 means no limit. */
+  /** Limit per salary period, ₸; 0 means no limit. */
   limit: number;
 }
 
 /** Settings keys the backend accepts. */
-export type SettingKey = 'total_budget' | 'salary_day' | 'target_amount' | 'target_date';
+export type SettingKey = 'expected_income' | 'salary_day' | 'target_amount' | 'target_date';

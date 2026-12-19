@@ -20,6 +20,8 @@ import {
 } from '../../ui';
 import { BudgetSheet } from './components/BudgetSheet';
 import { computeHomeSummary, type HomeSummary } from '../home/summary';
+import { settingAmount, unallocated } from '../settings/settings';
+import { HelpButton } from '../help/HelpButton';
 
 /** Budget details: group rings, the overall budget and every category limit (tap to edit). */
 export function BudgetsPage() {
@@ -29,12 +31,13 @@ export function BudgetsPage() {
   const dashboard = dashboardQuery.data;
   const [editing, setEditing] = useState<BudgetWithSpent | null>(null);
   const summary = useMemo(() => (dashboard ? computeHomeSummary(dashboard) : null), [dashboard]);
-  const totalBudget = parseInt(settingsQuery.data?.total_budget || '0', 10);
+  const income = settingAmount(settingsQuery.data?.expected_income);
   const budgets = dashboard?.budgets ?? [];
+  const savingsPlan = budgets.filter(b => b.group === 'SAVINGS').reduce((s, b) => s + b.limit_amount, 0);
 
   return (
     <Container size="sm" pb="var(--monty-page-pb)">
-      <PageHeader title="Бюджеты" onBack={() => navigate('/')} />
+      <PageHeader title="Бюджеты" onBack={() => navigate('/')} right={<HelpButton topic="budget" />} />
 
       {dashboardQuery.isError ? (
         <EmptyState
@@ -60,13 +63,7 @@ export function BudgetsPage() {
             />
           )}
 
-          {totalBudget > 0 && (
-            <Section title="Общий бюджет">
-              <ListRow title="На период" trailing={<AmountText value={totalBudget} fw={600} />} />
-              <ListRow divider title="Свободно после трат" trailing={<AmountText value={totalBudget - summary.spent} tone="auto" fw={600} />} />
-              <ListRow divider title="Свободно после плана" trailing={<AmountText value={totalBudget - summary.limit} tone="auto" fw={600} />} />
-            </Section>
-          )}
+          <IncomePlan income={income} spendingPlan={summary.limit} savingsPlan={savingsPlan} onSetIncome={() => navigate('/settings')} />
 
           <BudgetGroupSection title="База" budgets={budgets.filter(b => b.group === 'BASE')} onSelect={setEditing} />
           <BudgetGroupSection title="Комфорт" budgets={budgets.filter(b => b.group === 'COMFORT')} onSelect={setEditing} />
@@ -78,6 +75,30 @@ export function BudgetsPage() {
 
       <BudgetSheet budget={editing} onClose={() => setEditing(null)} />
     </Container>
+  );
+}
+
+/** Where the expected income goes: spending plan, savings plan and what is left without a job. */
+function IncomePlan({ income, spendingPlan, savingsPlan, onSetIncome }: {
+  income: number; spendingPlan: number; savingsPlan: number; onSetIncome: () => void;
+}) {
+  const free = unallocated(income, spendingPlan, savingsPlan);
+  if (free === null) {
+    return (
+      <Section title="Доход и план">
+        <ListRow title="Укажите ожидаемый доход" subtitle="Тогда Монти покажет, сколько денег осталось без плана"
+          chevron onClick={onSetIncome} />
+      </Section>
+    );
+  }
+  return (
+    <Section title="Доход и план">
+      <ListRow title="Ожидаемый доход" trailing={<AmountText value={income} fw={600} />} />
+      <ListRow divider title="План трат" subtitle="База + Комфорт" trailing={<AmountText value={spendingPlan} fw={600} />} />
+      {savingsPlan > 0 && <ListRow divider title="План накоплений" trailing={<AmountText value={savingsPlan} fw={600} />} />}
+      <ListRow divider title={free < 0 ? 'План больше дохода на' : 'Не распределено'}
+        trailing={<AmountText value={Math.abs(free)} fw={600} style={free < 0 ? { color: 'var(--monty-negative)' } : undefined} />} />
+    </Section>
   );
 }
 
@@ -118,18 +139,6 @@ function GroupRings({ summary }: { summary: HomeSummary }) {
           </Group>
         );
       })}
-      {summary.savings > 0 && (
-        <Stack
-          gap={0}
-          p="sm"
-          justify="center"
-          style={{ position: 'relative', borderRadius: 'var(--monty-radius-card)', background: 'var(--monty-surface)' }}
-        >
-          <SketchFrame radius={18} seed={65} opacity={0.4} />
-          <Text size="xs" style={{ color: 'var(--monty-hint)' }}>Отложено</Text>
-          <AmountText value={summary.savings} tone="savings" fw={700} />
-        </Stack>
-      )}
     </Group>
   );
 }
@@ -145,8 +154,10 @@ function BudgetGroupSection({ title, budgets, onSelect }: { title: string; budge
 
 function BudgetRow({ budget, divider, onClick }: { budget: BudgetWithSpent; divider: boolean; onClick: () => void }) {
   const isSavings = budget.group === 'SAVINGS';
-  const percent = budget.limit_amount > 0 ? (budget.spent / budget.limit_amount) * 100 : 0;
-  const over = !isSavings && budget.remaining < 0;
+  const hasLimit = budget.limit_amount > 0;
+  const percent = hasLimit ? (budget.spent / budget.limit_amount) * 100 : 0;
+  // A category without a limit cannot be "over"; its spending still counts against the plan.
+  const over = !isSavings && hasLimit && budget.remaining < 0;
   const tint = groupTint(budget.group);
 
   return (
@@ -168,13 +179,16 @@ function BudgetRow({ budget, divider, onClick }: { budget: BudgetWithSpent; divi
             <Text fw={500} lineClamp={1}>{budget.category_name}</Text>
             <BudgetAmount budget={budget} over={over} />
           </Group>
-          {!isSavings && budget.limit_amount > 0 && (
+          {!hasLimit && !isSavings && (
+            <Text size="xs" style={{ color: 'var(--monty-hint)' }}>без лимита · входит в план трат</Text>
+          )}
+          {hasLimit && (
             <>
               <SketchProgress
                 value={percent}
-                color={barColor(percent, over, tint)}
+                color={isSavings ? tint : barColor(percent, over, tint)}
                 seed={budget.category_id}
-                label={`${budget.category_name}: потрачено ${Math.round(percent)}% лимита`}
+                label={`${budget.category_name}: ${isSavings ? 'отложено' : 'потрачено'} ${Math.round(percent)}% ${isSavings ? 'плана' : 'лимита'}`}
               />
               <Text size="xs" className="monty-tabular" style={{ color: 'var(--monty-hint)' }}>
                 {formatMoney(budget.spent)} из {formatMoney(budget.limit_amount)}
@@ -196,6 +210,7 @@ function barColor(percent: number, over: boolean, tint: string): string {
 /** Remaining money; an overspent category is circled in red pencil that keeps trembling. */
 function BudgetAmount({ budget, over }: { budget: BudgetWithSpent; over: boolean }) {
   if (budget.group === 'SAVINGS') return <AmountText value={budget.spent} tone="savings" fw={600} />;
+  if (budget.limit_amount === 0) return <AmountText value={budget.spent} fw={600} />;
   if (!over) return <AmountText value={budget.remaining} tone="auto" fw={600} />;
   return (
     <SketchCircle color="var(--monty-negative)" motion="boil" seed={budget.category_id}>

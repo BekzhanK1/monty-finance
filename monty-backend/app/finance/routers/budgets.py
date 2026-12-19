@@ -18,8 +18,7 @@ def get_current_budgets(
     day_budget = compute_day_budget(db)
     budget_items = day_budget.budgets
 
-    savings_deposit = next((b for b in budget_items if b.group == "SAVINGS"), None)
-    current_savings = savings_deposit.spent if savings_deposit else 0
+    current_savings = day_budget.savings
 
     target_amount = SettingsService.get_target_amount(db)
 

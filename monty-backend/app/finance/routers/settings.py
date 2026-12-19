@@ -25,7 +25,7 @@ class SettingsResponse(BaseModel):
     target_amount: str
     target_date: str
     salary_day: str
-    total_budget: str
+    expected_income: str
 
 
 class BudgetConfig(BaseModel):

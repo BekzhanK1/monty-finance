@@ -56,9 +56,9 @@ describe('setting values', () => {
 
 describe('settingProblem', () => {
   it.each([
-    ['total_budget', '450000', null],
-    ['total_budget', '', 'Введите целое число'],
-    ['total_budget', '12.5', 'Введите целое число'],
+    ['expected_income', '450000', null],
+    ['expected_income', '', 'Введите целое число'],
+    ['expected_income', '12.5', 'Введите целое число'],
     ['salary_day', '10', null],
     ['salary_day', '0', 'День месяца — от 1 до 31'],
     ['salary_day', '32', 'День месяца — от 1 до 31'],

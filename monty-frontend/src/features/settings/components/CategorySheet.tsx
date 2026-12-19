@@ -2,16 +2,11 @@ import { Button, Drawer, Group, NumberInput, SegmentedControl, Stack, Text, Text
 import { useState } from 'react';
 import { GROUP_LABEL, useMutationFeedback } from '../../../ui';
 import { useDeleteCategory, useSaveCategory } from '../queries';
-import { draftProblem, GROUP_ORDER } from '../settings';
-import type { CategoryDraft, CategoryKind } from '../types';
+import { draftProblem, GROUP_ORDER, kindForGroup } from '../settings';
+import type { CategoryDraft } from '../types';
 
 const groupOptions = GROUP_ORDER.map(g => ({ value: g, label: GROUP_LABEL[g] }));
-const kindOptions: { value: CategoryKind; label: string }[] = [
-  { value: 'EXPENSE', label: 'Расход' },
-  { value: 'INCOME', label: 'Доход' },
-];
-
-/** Create or edit a category with its monthly limit. Mount with a `key` per category. */
+/** Create or edit a category with its limit per period. Mount with a `key` per category. */
 export function CategorySheet({ initial, onClose }: { initial: CategoryDraft; onClose: () => void }) {
   const [draft, setDraft] = useState(initial);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -44,17 +39,19 @@ export function CategorySheet({ initial, onClose }: { initial: CategoryDraft; on
         </Group>
         <Stack gap={6}>
           <Text size="sm" fw={500}>Группа</Text>
-          <SegmentedControl fullWidth data={groupOptions} value={draft.group}
-            onChange={v => edit({ group: v as CategoryDraft['group'] })} />
+          <SegmentedControl fullWidth size="md" data={groupOptions} value={draft.group}
+            onChange={v => {
+              const group = v as CategoryDraft['group'];
+              // Income has no limit; the type always follows the group.
+              edit({ group, type: kindForGroup(group), ...(group === 'INCOME' ? { limit: 0 } : {}) });
+            }} />
         </Stack>
-        <Stack gap={6}>
-          <Text size="sm" fw={500}>Тип</Text>
-          <SegmentedControl fullWidth data={kindOptions} value={draft.type}
-            onChange={v => edit({ type: v as CategoryKind })} />
-        </Stack>
-        <NumberInput label="Лимит на месяц" description="0 — без лимита" size="md" value={draft.limit}
-          allowDecimal={false} allowNegative={false} min={0} thousandSeparator=" " suffix=" ₸"
-          onChange={v => edit({ limit: Number(v) || 0 })} />
+        {draft.group !== 'INCOME' && (
+          <NumberInput label="Лимит на период" size="md" value={draft.limit} hideControls inputMode="numeric"
+            description={draft.group === 'SAVINGS' ? 'Сколько откладывать с каждой зарплаты; 0 — без плана' : 'От зарплаты до зарплаты; 0 — без лимита'}
+            allowDecimal={false} allowNegative={false} min={0} thousandSeparator=" " suffix=" ₸"
+            onChange={v => edit({ limit: Number(v) || 0 })} />
+        )}
         {confirmDelete && (
           <Text size="sm" style={{ color: 'var(--monty-destructive)' }}>
             Вместе с категорией удалятся все её траты. Нажмите «Удалить навсегда», чтобы подтвердить.

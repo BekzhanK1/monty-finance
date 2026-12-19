@@ -58,8 +58,6 @@ def test_hidden_expense_is_absent_everywhere(client, as_user, hidden, user_id):
     assert groceries["spent"] == 1_000
 
     assert client.get("/analytics/overview").json()["totals"]["expense"] == 1_000
-    assert client.get("/analytics").json()["total_expenses"] == 1_000
-    assert client.get("/analytics/period").json()["total_expenses"] == 1_000
     assert str(HIDDEN_AMOUNT) not in client.get("/analytics/trends").text
     assert str(HIDDEN_AMOUNT) not in client.get("/analytics/recurring").text
 

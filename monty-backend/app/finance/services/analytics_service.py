@@ -59,10 +59,14 @@ class Totals:
 
     @property
     def savings_rate(self) -> int | None:
-        """Share of income that was saved (deposits) — None without income."""
+        """Share of income not spent: (income − expense) / income. None without income.
+
+        Money left on the card counts as saved too, not only transfers to SAVINGS categories;
+        those transfers are `savings` (deposited share = savings / income).
+        """
         if self.income <= 0:
             return None
-        return round(self.savings * 100 / self.income)
+        return round((self.income - self.expense) * 100 / self.income)
 
     def as_dict(self) -> dict:
         return {
@@ -118,24 +122,16 @@ def daily_expense(txs: list[Tx], period: Period) -> dict[date, int]:
 
 
 def cumulative_series(txs: list[Tx], period: Period, budget_limit: int) -> list[dict]:
-    """Per day: actual cumulative spend (until today), even budget pace, and a straight-line forecast."""
+    """Per day: actual cumulative spend (until today) and the even budget pace."""
     by_day = daily_expense(txs, period)
-    elapsed = period.days_elapsed
-    spent_so_far = sum(v for d, v in by_day.items() if d <= period.today)
-    per_day = spent_so_far / elapsed if elapsed else 0
     series = []
     running = 0
     for i, d in enumerate(period.days()):
         running += by_day[d]
-        actual = running if d <= period.today else None
-        forecast = None
-        if period.is_current and d >= period.today:
-            forecast = round(spent_so_far + per_day * (d - period.today).days)
         series.append({
             "date": d.isoformat(),
-            "actual": actual,
+            "actual": running if d <= period.today else None,
             "pace": round(budget_limit * (i + 1) / period.days_total) if budget_limit else None,
-            "forecast": forecast,
         })
     return series
 
@@ -207,33 +203,11 @@ def categories(txs: list[Tx], prev: list[Tx], limits: dict[int, int]) -> list[di
             **row,
             "previous_amount": prev_amount,
             "change_pct": change_pct(row["amount"], prev_amount),
-            "limit": limits.get(row["category_id"]),
+            # A stored 0 means "no limit" (categories get a 0 row on creation), not "limit of 0 ₸".
+            "limit": limits.get(row["category_id"]) or None,
         })
     out.sort(key=lambda r: r["amount"], reverse=True)
     return out
-
-
-# ---------- calendar & weekdays ----------
-
-def weekday_averages(txs: list[Tx], period: Period) -> list[dict]:
-    """Average expense per weekday over the elapsed part of the period (days without spending count as 0)."""
-    by_day = daily_expense(txs, period)
-    sums = defaultdict(int)
-    counts = defaultdict(int)
-    for d, amount in by_day.items():
-        if d > period.today:
-            continue
-        sums[d.weekday()] += amount
-        counts[d.weekday()] += 1
-    return [
-        {"weekday": wd, "average": round(sums[wd] / counts[wd]) if counts[wd] else 0, "days": counts[wd]}
-        for wd in range(7)
-    ]
-
-
-def heatmap(txs: list[Tx], period: Period) -> list[dict]:
-    by_day = daily_expense(txs, period)
-    return [{"date": d.isoformat(), "expense": v, "future": d > period.today} for d, v in by_day.items()]
 
 
 # ---------- notable transactions ----------
@@ -338,7 +312,8 @@ def recurring(history: list[Tx], today: date) -> list[dict]:
 
 # ---------- insights ----------
 
-WEEKDAY_RU = ["понедельникам", "вторникам", "средам", "четвергам", "пятницам", "субботам", "воскресеньям"]
+def _share(part: int, whole: int) -> int | None:
+    return round(part * 100 / whole) if whole > 0 else None
 
 
 def insights(
@@ -346,21 +321,18 @@ def insights(
     cur: Totals,
     prev: Totals,
     cats: list[dict],
-    weekdays: list[dict],
     fc: dict | None,
     anomalies_found: list[dict],
     struct: dict,
+    same_day: bool = False,
 ) -> list[dict]:
-    """Up to four short, rule-based observations, most important first."""
-    out: list[dict] = []
+    """Up to three short, rule-based observations, most important first.
 
-    if fc and fc["budget_limit"]:
-        if fc["over_by"] > 0:
-            out.append({"tone": "warning", "title": "Темп выше бюджета",
-                        "text": f"При текущем темпе к концу периода выйдет {fc['projected']:,} ₸ — на {fc['over_by']:,} ₸ больше плана.".replace(",", " ")})
-        else:
-            out.append({"tone": "good", "title": "Укладываетесь в бюджет",
-                        "text": f"Прогноз на период — {fc['projected']:,} ₸ из {fc['budget_limit']:,} ₸.".replace(",", " ")})
+    The budget forecast is not repeated here: the home card and the forecast block already say it.
+    `prev` is the previous period up to the same day while the current one is running.
+    """
+    out: list[dict] = []
+    before = "к этому дню прошлого периода" if same_day else "в прошлом периоде"
 
     over = [c for c in cats if c["type"] == "expense" and c.get("limit") and c["amount"] > c["limit"]]
     if over:
@@ -374,27 +346,19 @@ def insights(
     if growing:
         top = max(growing, key=lambda c: c["amount"] - c["previous_amount"])
         out.append({"tone": "info", "title": f"{top['icon']} {top['name']} +{top['change_pct']}%",
-                    "text": f"{top['amount']:,} ₸ против {top['previous_amount']:,} ₸ в прошлом периоде.".replace(",", " ")})
+                    "text": f"{top['amount']:,} ₸ против {top['previous_amount']:,} ₸ {before}.".replace(",", " ")})
 
     if anomalies_found:
         a = anomalies_found[0]
         out.append({"tone": "info", "title": "Необычно крупная трата",
                     "text": f"{a['category_icon']} {a['category_name']}: {a['amount']:,} ₸ — обычно около {a['typical']:,} ₸.".replace(",", " ")})
 
-    active = [w for w in weekdays if w["days"] > 0]
-    if len(active) == 7:
-        avg_all = sum(w["average"] for w in active) / 7
-        peak = max(active, key=lambda w: w["average"])
-        if avg_all and peak["average"] >= avg_all * 1.6:
-            out.append({"tone": "info", "title": f"Больше всего — по {WEEKDAY_RU[peak['weekday']]}",
-                        "text": f"В среднем {peak['average']:,} ₸ против {round(avg_all):,} ₸ в обычный день.".replace(",", " ")})
-
-    savings = next((g for g in struct["groups"] if g["group"] == "SAVINGS"), None)
-    if savings and struct["basis"] == "income" and cur.income:
-        if savings["share"] >= savings["target_share"]:
-            out.append({"tone": "good", "title": f"Откладываете {savings['share']}% дохода",
-                        "text": "Это не меньше цели 20% из правила 50/30/20."})
-        elif prev.savings_rate is not None and cur.savings_rate is not None and cur.savings_rate < prev.savings_rate:
-            out.append({"tone": "info", "title": f"Откладываете {savings['share']}% дохода",
-                        "text": f"В прошлом периоде было {prev.savings_rate}%. Цель правила 50/30/20 — 20%."})
-    return out[:4]
+    deposited, deposited_before = _share(cur.savings, cur.income), _share(prev.savings, prev.income)
+    if deposited is not None and struct["basis"] == "income":
+        if deposited >= TARGET_SHARES["SAVINGS"]:
+            out.append({"tone": "good", "title": f"Отложили {deposited}% дохода",
+                        "text": "Не меньше 20% — ориентир правила 50/30/20."})
+        elif deposited_before is not None and deposited < deposited_before:
+            out.append({"tone": "info", "title": f"Отложили {deposited}% дохода",
+                        "text": f"{before.capitalize()} — {deposited_before}%. Ориентир — 20%."})
+    return out[:3]

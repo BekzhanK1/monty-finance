@@ -18,20 +18,20 @@ def test_overview_defaults_to_salary_period(client, db):
     start = today.replace(day=1)
     _add(db, 1, 20_000, start)
     _add(db, 3, 300_000, start)  # income (Зарплата)
-    _add(db, 1, 15_000, start - timedelta(days=3))  # previous period
+    prev_start = (start - timedelta(days=1)).replace(day=1)
+    _add(db, 1, 15_000, prev_start)  # previous period, first day: inside "up to the same day"
     db.commit()
 
     body = client.get("/analytics/overview").json()
     assert body["period"]["start"] == start.isoformat() and body["period"]["is_current"] is True
     assert body["totals"]["expense"] == 20_000 and body["totals"]["income"] == 300_000
-    assert body["previous"]["expense"] == 15_000
+    assert body["previous"]["expense"] == 15_000 and body["previous"]["same_day"] is True
     assert body["budget_limit"] == 100_000
     assert body["forecast"]["spent"] == 20_000
     assert body["categories"][0]["name"] == "Зарплата"
     groceries = next(c for c in body["categories"] if c["category_id"] == 1)
     assert (groceries["previous_amount"], groceries["limit"]) == (15_000, 100_000)
-    assert len(body["heatmap"]) == body["period"]["days_total"] == len(body["cumulative"])
-    assert len(body["weekdays"]) == 7
+    assert body["period"]["days_total"] == len(body["cumulative"])
 
 
 def test_overview_custom_range_compares_with_previous_window(client, db):
@@ -41,7 +41,19 @@ def test_overview_custom_range_compares_with_previous_window(client, db):
     body = client.get("/analytics/overview", params={"start_date": "2026-09-01", "end_date": "2026-09-07"}).json()
     assert body["previous"]["start"] == "2026-08-25" and body["previous"]["end"] == "2026-08-31"
     assert body["previous"]["expense"] == 2_000 and body["totals"]["expense"] == 1_000
-    assert body["forecast"] is None
+    assert body["forecast"] is None and body["previous"]["same_day"] is False
+
+
+def test_running_period_is_compared_with_the_same_day_of_the_previous_one(client, db, monkeypatch):
+    db.add(base_salary_day(10))
+    _add(db, 1, 1_000, date(2026, 9, 9))   # previous period, day 31 of 31: after the cutoff
+    _add(db, 1, 2_000, date(2026, 8, 12))  # previous period, day 3: compared
+    _add(db, 1, 5_000, date(2026, 9, 11))  # current period, day 2
+    db.commit()
+    monkeypatch.setattr("app.finance.routers.analytics.local_today", lambda: date(2026, 9, 12))  # day 3
+
+    body = client.get("/analytics/overview").json()
+    assert body["previous"]["expense"] == 2_000 and body["totals"]["expense"] == 5_000
 
 
 def test_trends_returns_oldest_first(client, db):
