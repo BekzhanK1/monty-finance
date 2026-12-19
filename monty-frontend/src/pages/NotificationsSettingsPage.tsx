@@ -19,11 +19,6 @@ const LABELS: Record<NotificationId, { icon: string; title: string; description:
     title: 'Итоги дня',
     description: 'Траты за день против дневного лимита и лимит на завтра',
   },
-  food: {
-    icon: '🍳',
-    title: 'Меню на завтра',
-    description: 'Что запланировано в Food на следующий день',
-  },
 };
 
 export function NotificationsSettingsPage() {

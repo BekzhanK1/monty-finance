@@ -20,7 +20,6 @@ NOTIFICATIONS: dict[str, NotificationSpec] = {
     for spec in (
         NotificationSpec("morning", "09:00"),
         NotificationSpec("evening", "22:00"),
-        NotificationSpec("food", "20:00"),
     )
 }
 

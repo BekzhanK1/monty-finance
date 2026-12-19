@@ -1,9 +1,4 @@
-"""Run Alembic migrations on startup.
-
-Databases created before Alembic (create_all + db_bootstrap) have no
-`alembic_version` table: they are brought up to the baseline with the old
-bootstrap helpers, stamped as `0001`, and then upgraded like any other DB.
-"""
+"""Run Alembic migrations on startup."""
 
 from pathlib import Path
 
@@ -11,9 +6,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect
 
-from app.core.config import Base, engine
+from app.core.config import engine
 
-BASELINE_REVISION = "0001"
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -29,27 +23,12 @@ def _is_legacy_database() -> bool:
     return insp.has_table("users") and not insp.has_table("alembic_version")
 
 
-def _bring_legacy_database_to_baseline() -> None:
-    from app.finance.db_bootstrap import ensure_users_household_id
-    from app.food.db_bootstrap import (
-        ensure_food_dish_columns,
-        ensure_food_ingredient_columns,
-        ensure_food_shopping_columns,
-    )
-
-    import app.models  # noqa: F401 — register all ORM tables on Base.metadata
-
-    # Tables that never existed are created; existing tables are left as is.
-    Base.metadata.create_all(bind=engine)
-    ensure_users_household_id()
-    ensure_food_dish_columns()
-    ensure_food_ingredient_columns()
-    ensure_food_shopping_columns()
-
-
 def run_migrations() -> None:
-    cfg = _alembic_config()
+    # Databases from the create_all era (no alembic_version) were brought to the baseline by
+    # bootstrap helpers that went away with Food; production passed that step long ago.
     if _is_legacy_database():
-        _bring_legacy_database_to_baseline()
-        command.stamp(cfg, BASELINE_REVISION)
-    command.upgrade(cfg, "head")
+        raise RuntimeError(
+            "Database predates Alembic (no alembic_version table). Upgrade it with a release "
+            "before 2026-12-19, which still carries the legacy bootstrap, then start this one."
+        )
+    command.upgrade(_alembic_config(), "head")

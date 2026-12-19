@@ -1,4 +1,4 @@
-"""Journal and Telegram notifications are off unless JOURNAL_ENABLED / NOTIFICATIONS_ENABLED say otherwise."""
+"""Telegram notifications are off unless NOTIFICATIONS_ENABLED says otherwise."""
 
 import pytest
 
@@ -27,18 +27,11 @@ class ExplodingBot:
 
 @pytest.fixture
 def features_off(monkeypatch):
-    monkeypatch.setattr(settings, "JOURNAL_ENABLED", False)
     monkeypatch.setattr(settings, "NOTIFICATIONS_ENABLED", False)
 
 
-def test_journal_and_notifications_are_off_by_default():
-    defaults = Settings(_env_file=None)
-    assert (defaults.JOURNAL_ENABLED, defaults.NOTIFICATIONS_ENABLED) == (False, False)
-
-
-def test_journal_endpoints_answer_404_when_off(client, features_off):
-    assert client.get("/journal/overview").status_code == 404
-    assert client.post("/journal/entries", json={"text": "привет"}).status_code == 404
+def test_notifications_are_off_by_default():
+    assert Settings(_env_file=None).NOTIFICATIONS_ENABLED is False
 
 
 def test_notification_settings_answer_404_when_off(client, features_off):
@@ -52,15 +45,6 @@ def test_scheduled_notifications_are_not_registered_when_off(db, features_off, m
     monkeypatch.setattr(scheduler, "scheduler", fake)
 
     scheduler.apply_notification_schedule(db)
-
-    assert fake.jobs == {}
-
-
-def test_journal_reminder_is_not_registered_when_notifications_off(db, features_off):
-    from app.journal.services.reminders import apply_user_reminder
-
-    fake = RecordingScheduler()
-    apply_user_reminder(fake, db, 1)
 
     assert fake.jobs == {}
 

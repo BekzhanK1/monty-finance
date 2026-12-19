@@ -1,4 +1,4 @@
-import { IconChartPie, IconHome, IconLayoutGrid, IconListDetails, type Icon } from '@tabler/icons-react';
+import { IconChartPie, IconHome, IconListDetails, IconSettings, type Icon } from '@tabler/icons-react';
 
 export interface NavItem {
   icon: Icon;
@@ -14,7 +14,7 @@ export const LEFT_TABS: NavItem[] = [
 ];
 export const RIGHT_TABS: NavItem[] = [
   { icon: IconChartPie, label: 'Анализ', path: '/analytics' },
-  { icon: IconLayoutGrid, label: 'Сервисы', path: '/services', match: ['/settings'] },
+  { icon: IconSettings, label: 'Настройки', path: '/settings', match: ['/deferred'] },
 ];
 export const ALL_TABS = [...LEFT_TABS, ...RIGHT_TABS];
 

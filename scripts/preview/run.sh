@@ -21,7 +21,6 @@ export DEV_DATABASE_URL="sqlite:///$DATA/preview.db"
 export ENABLE_DEV_AUTH=true DEV_AUTH_USER_ID=1
 export TELEGRAM_BOT_TOKEN= TELEGRAM_CHAT_ID= OPENAI_API_KEY=
 export JWT_SECRET_KEY=preview-only-not-a-secret
-export MEDIA_DIR="$DATA/media"
 export PYTHONDONTWRITEBYTECODE=1
 
 cleanup() { kill "${API_PID:-}" 2>/dev/null || true; }

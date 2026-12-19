@@ -1,6 +1,8 @@
-# Monty Superapp
+# Monty
 
-Монорепозиторий приложения **Monty**: суперапп в Telegram, где в центре — деньги (бюджеты, траты, аналитика), а вокруг — другие сервисы: **Food** (меню, рецепты, запасы, покупки), а дальше дневник, здоровье и путешествия. Веб-клиент на React, API на FastAPI.
+Монорепозиторий приложения **Monty**: трекер денег пары в Telegram — бюджеты, траты, аналитика, ввод голосом и через Siri. Веб-клиент на React, API на FastAPI.
+
+Food, Journal и Wardrobe были здесь до 2026-12-19 и удалены за ненадобностью: их код — в истории git, таблицы `food_*`, `journal_*`, `wardrobe_*` пока остаются в БД.
 
 Главный герой — котик **Monty**: он реагирует на состояние бюджета на главной, встречает на входе и в пустых экранах. Персонаж описан кодом в [`monty-frontend/src/brand/monty/art.ts`](monty-frontend/src/brand/monty/art.ts); GIF, PNG, анимированные SVG и аватар для бота лежат в [`brand/monty`](brand/monty/) и пересобираются командой `npm run brand:monty` в `monty-frontend`.
 
@@ -11,36 +13,22 @@
 | [`monty-backend`](monty-backend/) | FastAPI, SQLAlchemy, фоновые задачи (APScheduler) |
 | [`monty-frontend`](monty-frontend/) | Vite, React 19, TypeScript, Mantine, React Router |
 | [`brand`](brand/) | Ассеты персонажа Monty (GIF, PNG, SVG, аватар) |
-| [`docs`](docs/) | План Monty 2.0: [`redesign/plan.md`](docs/redesign/plan.md). Архитектурные заметки: [`food-service-architecture.md`](docs/food-service-architecture.md), модель данных v2 — [`food-data-model-v2.md`](docs/food-data-model-v2.md) |
+| [`docs`](docs/) | План Monty 2.0: [`redesign/plan.md`](docs/redesign/plan.md) |
 
-### Backend: разделение по сервисам
-
-Код сгруппирован по вертикалям, чтобы проще расширять superapp:
+### Backend
 
 | Путь | Содержимое |
 |------|------------|
 | [`app/finance/`](monty-backend/app/finance/) | Бюджет, транзакции, категории, аналитика, цели, digest, настройки, auth |
-| [`app/finance/models.py`](monty-backend/app/finance/models.py) | ORM: пользователи, транзакции, категории, бюджеты, settings |
-| [`app/finance/schemas.py`](monty-backend/app/finance/schemas.py) | Pydantic-схемы finance |
+| [`app/finance/models.py`](monty-backend/app/finance/models.py) | ORM: пользователи, транзакции, категории, бюджеты, история дня зарплаты, settings |
+| [`app/finance/schemas.py`](monty-backend/app/finance/schemas.py) | Pydantic-схемы |
 | [`app/finance/routers/`](monty-backend/app/finance/routers/) | HTTP-роутеры (`auth`, `transactions`, …) |
 | [`app/finance/services/`](monty-backend/app/finance/services/) | Бизнес-логика, планировщик, digest, auth_service |
-| [`app/journal/`](monty-backend/app/journal/) | Journal: дневник с настроением 1–5, серии, партнёр, напоминания, аналитика. Документация: [`docs/journal/`](docs/journal/) |
-| [`app/food/`](monty-backend/app/food/) | Food: [`router.py`](monty-backend/app/food/router.py) собирает префикс `/food`; подроутеры в [`app/food/routers/`](monty-backend/app/food/routers/) (`meal`, `catalog`, `plan`) |
-| [`app/food/models/`](monty-backend/app/food/models/) | ORM: `meal` (категории приёма пищи, блюда), `catalog` (единицы, ингредиенты, строки состава блюда), `plan` (слоты недельного меню) |
-| [`app/food/schemas/`](monty-backend/app/food/schemas/) | Pydantic-схемы Food (те же слои) |
-| [`app/food/serialization.py`](monty-backend/app/food/serialization.py) | Сборка ответов API (блюдо со строками состава, слот меню с названием блюда) |
-| [`app/food/db_bootstrap.py`](monty-backend/app/food/db_bootstrap.py) | Добавление новых колонок в `food_dishes` на уже существующей SQLite/Postgres БД (проект без Alembic, основной путь — `create_all` при старте) |
-| [`app/food/models/shop.py`](monty-backend/app/food/models/shop.py) | Списки покупок и позиции |
-| [`app/food/models/pantry.py`](monty-backend/app/food/models/pantry.py) | Запасы (остатки по складу и продукту) |
-| [`app/food/models/warehouse.py`](monty-backend/app/food/models/warehouse.py) | Склады, документы перемещения, журнал движений |
-| [`app/food/services/telegram_reminder.py`](monty-backend/app/food/services/telegram_reminder.py) | Текст напоминания в Telegram «меню на завтра» (по слотам из БД) |
-| [`app/core/`](monty-backend/app/core/) | Конфиг, БД engine, `get_db` |
+| [`app/core/`](monty-backend/app/core/) | Конфиг, БД engine, `get_db`, миграции при старте |
 | [`app/middleware/`](monty-backend/app/middleware/) | JWT / текущий пользователь |
-| [`app/models/__init__.py`](monty-backend/app/models/__init__.py) | Реэкспорт всех ORM-модулей для `Base.metadata` (обратная совместимость) |
+| [`app/models/__init__.py`](monty-backend/app/models/__init__.py) | Реэкспорт ORM для `Base.metadata` (Alembic) |
 
-Пустые заглушки [`app/api/`](monty-backend/app/api/) и [`app/schemas/`](monty-backend/app/schemas/) оставлены с комментарием: новый код подключается из `finance` / `food`.
-
-### Frontend: разделение по сервисам
+### Frontend
 
 | Путь | Содержимое |
 |------|------------|
@@ -53,11 +41,10 @@
 | [`src/ui/`](monty-frontend/src/ui/) | Базовые компоненты: `AmountText`, `Section`, `ListRow`, `PageHeader`, `CategoryIcon`, `EmptyState`, форматтеры денег |
 | [`src/theme/tokens.css`](monty-frontend/src/theme/tokens.css) | Дизайн-токены `--monty-*` поверх `--tg-theme-*` (тема Telegram), фоллбэки для светлой/тёмной |
 | [`src/lib/telegram.ts`](monty-frontend/src/lib/telegram.ts) | Обёртка `Telegram.WebApp`: init, haptics, `BackButton`, синхронизация темы |
-| [`src/features/food/`](monty-frontend/src/features/food/) | Food 2.0: Сегодня, Меню, Покупки, Запасы, Рецепты; API-клиент, хуки, разбор быстрого ввода |
 | [`src/api/index.ts`](monty-frontend/src/api/index.ts) | Реэкспорт из `services` для старых импортов `from '../api'` |
-| [`src/theme/dashboardChrome.ts`](monty-frontend/src/theme/dashboardChrome.ts) | Хелперы для старых экранов (Food и др.): поверхности на токенах, пропсы модалок и шторок |
+| [`src/theme/dashboardChrome.ts`](monty-frontend/src/theme/dashboardChrome.ts) | Хелперы для старых экранов: поверхности на токенах, пропсы модалок и шторок |
 
-Новые экраны — в [`src/features/`](monty-frontend/src/features/); в [`src/pages/`](monty-frontend/src/pages/) остались Анализ, Настройки, Сервисы и вход. Оболочка с таб-баром — [`src/components/Layout.tsx`](monty-frontend/src/components/Layout.tsx).
+Новые экраны — в [`src/features/`](monty-frontend/src/features/); в [`src/pages/`](monty-frontend/src/pages/) остались вход и настройки уведомлений. Оболочка с таб-баром — [`src/features/shell/`](monty-frontend/src/features/shell/).
 
 ### UI: дизайн-система
 
@@ -91,9 +78,9 @@ pip install -r requirements.txt
 - `DATABASE_URL`, `DEV_DATABASE_URL` — строки подключения к БД
 - `JWT_SECRET_KEY` — секрет для JWT (в продакшене обязательно сменить)
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALLOWED_TELEGRAM_IDS` и др. — по необходимости для Telegram (`TELEGRAM_CHAT_ID` — чат для напоминаний и сводок)
-- **Фоновые задачи** ([`app/finance/services/scheduler.py`](monty-backend/app/finance/services/scheduler.py), часовой пояс **Asia/Almaty**): включаются, выключаются и переносятся по времени в **Настройки → Уведомления** (хранятся в таблице `settings`, расписание перестраивается сразу). По умолчанию: **09:00** — утренняя сводка (сколько можно потратить сегодня, темп бюджета, совет по шаблону); **20:00** — «кухня на завтра» из Food → Меню; **22:00** — итоги дня (траты против дневного лимита, лимит на завтра; комментарий ИИ — опционально). Тексты сводок — шаблоны без ИИ ([`summary_messages.py`](monty-backend/app/finance/services/summary_messages.py)). Нужны `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID`.
+- **Фоновые задачи** ([`app/finance/services/scheduler.py`](monty-backend/app/finance/services/scheduler.py), часовой пояс **Asia/Almaty**): включаются, выключаются и переносятся по времени в **Настройки → Уведомления** (хранятся в таблице `settings`, расписание перестраивается сразу). По умолчанию: **09:00** — утренняя сводка (сколько можно потратить сегодня, темп бюджета, совет по шаблону); **22:00** — итоги дня (траты против дневного лимита, лимит на завтра; комментарий ИИ — опционально). Тексты сводок — шаблоны без ИИ ([`summary_messages.py`](monty-backend/app/finance/services/summary_messages.py)). Нужны `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID`.
 
-**Миграции БД** — Alembic ([`monty-backend/migrations`](monty-backend/migrations/)). При старте API выполняется `alembic upgrade head` ([`app/core/migrations.py`](monty-backend/app/core/migrations.py)); база, созданная до Alembic, автоматически доводится до baseline старыми `db_bootstrap`-хелперами и помечается ревизией `0001`. Новая миграция после изменения моделей:
+**Миграции БД** — Alembic ([`monty-backend/migrations`](monty-backend/migrations/)). При старте API выполняется `alembic upgrade head` ([`app/core/migrations.py`](monty-backend/app/core/migrations.py)). База без таблицы `alembic_version` (времён `create_all`) больше не поддерживается: старт падает с понятной ошибкой. Новая миграция после изменения моделей:
 
 ```bash
 cd monty-backend && .venv/bin/alembic revision --autogenerate -m "что изменилось"
@@ -117,22 +104,6 @@ make backend-run
 ```
 
 Документация OpenAPI: `http://localhost:8000/docs`
-
-### Food API (префикс `/food`, тот же JWT)
-
-Food 2.0 — экраны, решения и полный список эндпоинтов: [`docs/services/food/v2.md`](docs/services/food/v2.md). Коротко:
-
-| Область | Эндпоинты |
-|---------|-----------|
-| Сегодня | `GET /food/today` |
-| Рецепты | `GET/POST /food/dishes`, `PATCH /food/dishes/{id}`, `PUT /food/dishes/{id}/ingredients`, `GET /food/dishes/{id}/availability`, `POST /food/dishes/{id}/cook`, `POST /food/dishes/{id}/to-shopping` |
-| Меню | `GET /food/menu?from=…&to=…`, `POST/PATCH/DELETE /food/menu/slots[/{id}]`, `POST /food/menu/slots/{id}/cook`, `POST /food/menu/copy-week` |
-| Покупки | `GET /food/shopping-list`, `POST/PATCH/DELETE /food/shopping-list/items[/{id}]`, `POST /food/shopping-list/from-menu`, `/low-stock`, `/complete` |
-| Запасы | `GET/POST /food/pantry?warehouse_id=`, `PATCH/DELETE /food/pantry/{id}`, `POST /food/pantry/{id}/adjust`, `GET /food/pantry/{id}/movements` |
-| Склады | `GET/POST /food/warehouses`, `PATCH/DELETE /food/warehouses/{id}`, `GET/POST /food/transfers`, `POST /food/transfers/{id}/cancel` |
-| Справочники | `GET /food/units`, `GET/POST/PATCH /food/ingredients`, `GET /food/meal-categories` |
-
-На MVP данные привязаны к одному «дому» (`household_id` в коде). Целевая схема домена и связка с Finance — в [`docs/food-data-model-v2.md`](docs/food-data-model-v2.md).
 
 ## Frontend
 

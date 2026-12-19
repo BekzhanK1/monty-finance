@@ -1,5 +1,5 @@
 import { Container, Skeleton, Stack } from '@mantine/core';
-import { IconBell } from '@tabler/icons-react';
+import { IconBell, IconDownload } from '@tabler/icons-react';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { haptic } from '../../lib/telegram';
@@ -11,6 +11,7 @@ import { CategorySheet } from './components/CategorySheet';
 import { MoneySections } from './components/MoneySections';
 import { SettingSheet } from './components/SettingSheet';
 import { FEATURES } from '../../lib/features';
+import { transactionsApi } from '../../services/finance';
 import { useBudgetConfigs } from './queries';
 import { plannedSpending, withLimits } from './settings';
 import type { CategoryDraft, SettingKey } from './types';
@@ -32,12 +33,12 @@ export function SettingsPage() {
 
   return (
     <Container size="sm" pb="var(--monty-page-pb)">
-      <PageHeader title={<span onClick={openDeferred}>Настройки</span>} onBack={() => navigate('/services')} />
+      <PageHeader title={<span onClick={openDeferred}>Настройки</span>} />
       <Stack gap="lg" mt="sm">
         {FEATURES.notifications && (
           <Section>
             <ListRow leading={<IconBell size={22} style={{ color: 'var(--monty-accent)' }} />} title="Уведомления"
-              subtitle="Утренняя сводка, итоги дня, меню на завтра" chevron
+              subtitle="Утренняя сводка и итоги дня" chevron
               onClick={() => navigate('/settings/notifications')} />
           </Section>
         )}
@@ -54,6 +55,10 @@ export function SettingsPage() {
               onEdit={draft => { haptic('light'); setCategory(draft); }} />
           </>
         )}
+        <Section>
+          <ListRow leading={<IconDownload size={22} style={{ color: 'var(--monty-accent)' }} />} title="Экспорт в CSV"
+            subtitle="Все операции" chevron onClick={() => void transactionsApi.exportCsv()} />
+        </Section>
       </Stack>
       {field && settings.data && (
         <SettingSheet key={field} field={field} initial={settings.data[field] ?? ''} onClose={() => setField(null)} />

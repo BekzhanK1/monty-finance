@@ -105,7 +105,7 @@ export interface CategoryInput {
   icon: string;
 }
 
-export type NotificationId = 'morning' | 'evening' | 'food';
+export type NotificationId = 'morning' | 'evening';
 
 export interface NotificationItem {
   id: NotificationId;

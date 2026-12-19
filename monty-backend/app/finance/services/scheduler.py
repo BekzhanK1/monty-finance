@@ -6,23 +6,15 @@ import pytz
 from app.core.config import SessionLocal, settings
 from app.finance.services.digest_service import send_evening_summary, send_morning_summary
 from app.finance.services.notification_settings import NOTIFICATIONS, get_notification, parse_time
-from app.food.models._constants import MVP_HOUSEHOLD_ID
-from app.food.services.telegram_reminder import send_tomorrow_food_telegram_reminder
-from app.journal.services.reminders import apply_journal_reminders
 
 TIMEZONE = pytz.timezone("Asia/Almaty")
 scheduler = AsyncIOScheduler(timezone=TIMEZONE)
-
-
-def send_food_tomorrow_reminder(force: bool = False) -> bool:
-    return send_tomorrow_food_telegram_reminder(household_id=MVP_HOUSEHOLD_ID, force=force)
 
 
 # Notification id → (sender, job name). Senders also back the "send test" button in Settings.
 SENDERS = {
     "morning": (send_morning_summary, "Telegram: morning budget summary"),
     "evening": (send_evening_summary, "Telegram: evening day summary"),
-    "food": (lambda: send_food_tomorrow_reminder(), "Telegram: menu for tomorrow (Food)"),
 }
 assert SENDERS.keys() == NOTIFICATIONS.keys()
 
@@ -64,8 +56,6 @@ def setup_scheduler():
     db = SessionLocal()
     try:
         apply_notification_schedule(db)
-        if settings.JOURNAL_ENABLED:
-            apply_journal_reminders(scheduler, db)
     finally:
         db.close()
 

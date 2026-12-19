@@ -153,7 +153,6 @@ def test_notification_defaults(client):
         "items": [
             {"id": "morning", "enabled": True, "time": "09:00"},
             {"id": "evening", "enabled": True, "time": "22:00"},
-            {"id": "food", "enabled": True, "time": "20:00"},
         ],
         "evening_ai": False,
     }
@@ -164,7 +163,6 @@ def test_update_notifications_reschedules(client):
         "items": [
             {"id": "morning", "enabled": True, "time": "08:30"},
             {"id": "evening", "enabled": False, "time": "22:00"},
-            {"id": "food", "enabled": True, "time": "20:00"},
         ],
         "evening_ai": True,
     }
