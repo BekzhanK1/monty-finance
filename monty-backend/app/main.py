@@ -14,6 +14,8 @@ from app.finance.routers import (
     voice,
 )
 from app.core.errors import DomainError
+from app.mcp_server import router as claude_connector
+from app.mcp_server.server import mcp
 from app.core.migrations import run_migrations
 from app.finance.services.scheduler import scheduler, setup_scheduler
 from fastapi import FastAPI, Request
@@ -28,7 +30,8 @@ async def lifespan(app: FastAPI):
     setup_scheduler()
     scheduler.start()
 
-    yield
+    async with mcp.session_manager.run():
+        yield
 
     scheduler.shutdown()
 
@@ -59,6 +62,7 @@ app.include_router(settings.router)
 app.include_router(analytics.router)
 app.include_router(integrations.router)
 app.include_router(voice.router)
+app.include_router(claude_connector.router)
 
 
 @app.exception_handler(DomainError)
@@ -74,3 +78,8 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "healthy"}
+
+
+# The MCP server and its OAuth endpoints (/mcp, /mcp/login, /authorize, /token, /register, /.well-known/…).
+# Mounted last at the root: every route above matches first.
+app.mount("/", mcp.streamable_http_app())

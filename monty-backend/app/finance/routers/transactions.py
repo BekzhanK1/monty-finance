@@ -1,18 +1,17 @@
-from datetime import datetime
-from typing import Optional, List
+from datetime import date, datetime
+from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
-import io
-import csv
 
 from app.core.config import get_db
 from app.finance.models import User, Category, Transaction
 from app.finance.schemas import TransactionBulkCreate, TransactionCreate, TransactionResponse, TransactionUpdate
 from app.middleware.auth import get_current_user
 from app.finance.services.digest_service import send_transaction_notification
-from app.finance.services.expense_parser import transaction_datetime
+from app.finance.services.expense_parser import local_today, transaction_datetime
+from app.finance.services.export_service import export_rows, render
 
 router = APIRouter(prefix="/transactions", tags=["Transactions"])
 
@@ -173,42 +172,19 @@ def delete_transaction(
 
 @router.get("/export/csv")
 def export_transactions_csv(
-    start_date: Optional[str] = Query(None),
-    end_date: Optional[str] = Query(None),
+    start_date: Optional[date] = Query(None, description="Local day, inclusive"),
+    end_date: Optional[date] = Query(None, description="Local day, inclusive"),
+    format: Literal["csv", "tsv"] = Query("csv"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    query = db.query(Transaction).join(Category).join(User)
-    if start_date:
-        try:
-            start = datetime.fromisoformat(start_date)
-            query = query.filter(Transaction.transaction_date >= start)
-        except ValueError:
-            pass
-    if end_date:
-        try:
-            end = datetime.fromisoformat(end_date)
-            query = query.filter(Transaction.transaction_date <= end)
-        except ValueError:
-            pass
-    rows = query.order_by(Transaction.transaction_date.desc()).all()
-
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["Дата", "Категория", "Сумма", "Тип", "Кто", "Комментарий"])
-    for t in rows:
-        writer.writerow([
-            t.transaction_date.strftime("%Y-%m-%d %H:%M"),
-            t.category.name,
-            t.amount,
-            t.category.type.value,
-            t.user.first_name or "",
-            (t.comment or ""),
-        ])
-    output.seek(0)
-    filename = f"transactions_{datetime.utcnow().strftime('%Y-%m-%d')}.csv"
-    return StreamingResponse(
-        iter([output.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    text = render(export_rows(db, start_date, end_date), format)
+    if format == "tsv":
+        return PlainTextResponse(text, media_type="text/tab-separated-values; charset=utf-8")
+    span = f"{start_date or 'start'}_{end_date or local_today()}"
+    # The BOM makes Excel read the file as UTF-8 instead of mangling Cyrillic.
+    return Response(
+        "\ufeff" + text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="monty_{span}.csv"'},
     )

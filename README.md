@@ -28,7 +28,21 @@ Food, Journal и Wardrobe были здесь до 2026-12-19 и удалены 
 | [`app/middleware/`](monty-backend/app/middleware/) | JWT / текущий пользователь |
 | [`app/models/__init__.py`](monty-backend/app/models/__init__.py) | Реэкспорт ORM для `Base.metadata` (Alembic) |
 
-### Frontend
+### Claude (MCP)
+
+Монти — read-only MCP-сервер: Claude видит операции, бюджет и аналитику (не видит «Отложенные»).
+Код: `monty-backend/app/mcp_server/`.
+
+- Адрес: `{PUBLIC_API_URL}/mcp` (Streamable HTTP, stateless JSON). OAuth 2.1 с Dynamic Client
+  Registration отдаёт MCP SDK; клиенты и токены лежат в `mcp_clients` / `mcp_tokens`, токены — только хэши.
+- Вход: Монти → Настройки → Claude → «Получить код», код вводится на странице `/mcp/login`.
+  Отозвать всё — там же, «Отключить Claude».
+- Коды получают только redirect на `MCP_REDIRECT_HOSTS` (по умолчанию `claude.ai,claude.com`) и loopback
+  для Claude Code: `claude mcp add --transport http monty https://api.monty.bekzhan.dev/mcp`.
+- Инструменты: `get_transactions`, `get_period_summary`, `get_period_trends`, `get_today_budget`,
+  `list_categories`.
+
+## Frontend
 
 | Путь | Содержимое |
 |------|------------|

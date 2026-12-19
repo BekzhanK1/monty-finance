@@ -1,5 +1,5 @@
 import { Container, Skeleton, Stack } from '@mantine/core';
-import { IconBell, IconDownload, IconHelpCircle } from '@tabler/icons-react';
+import { IconBell, IconDownload, IconHelpCircle, IconSparkles } from '@tabler/icons-react';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { haptic } from '../../lib/telegram';
@@ -11,7 +11,8 @@ import { CategorySheet } from './components/CategorySheet';
 import { BudgetSection, GoalSection } from './components/MoneySections';
 import { SettingSheet } from './components/SettingSheet';
 import { FEATURES } from '../../lib/features';
-import { transactionsApi } from '../../services/finance';
+import { ClaudeSheet } from '../claude/ClaudeSheet';
+import { ExportSheet } from '../export/ExportSheet';
 import { useBudgetConfigs } from './queries';
 import { plannedSavings, plannedSpending, withLimits } from './settings';
 import { HelpButton } from '../help/HelpButton';
@@ -29,6 +30,8 @@ export function SettingsPage() {
   const categories = useCategories();
   const [field, setField] = useState<SettingKey | null>(null);
   const [category, setCategory] = useState<CategoryDraft | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [claude, setClaude] = useState(false);
   const isError = settings.isError || budgets.isError || categories.isError;
   const rows = categories.data && budgets.data ? withLimits(categories.data, budgets.data) : null;
 
@@ -61,13 +64,17 @@ export function SettingsPage() {
         <Section>
           <ListRow leading={<IconHelpCircle size={22} style={{ color: 'var(--monty-accent)' }} />} title="Как считает Монти"
             subtitle="Период, план, остаток на день, аналитика" chevron onClick={() => navigate('/how')} />
-          <ListRow divider leading={<IconDownload size={22} style={{ color: 'var(--monty-accent)' }} />} title="Экспорт в CSV"
-            subtitle="Все операции" chevron onClick={() => void transactionsApi.exportCsv()} />
+          <ListRow divider leading={<IconDownload size={22} style={{ color: 'var(--monty-accent)' }} />} title="Экспорт операций"
+            subtitle="За период или за всё время — в таблицу" chevron onClick={() => setExporting(true)} />
+          <ListRow divider leading={<IconSparkles size={22} style={{ color: 'var(--monty-accent)' }} />} title="Claude"
+            subtitle="Спрашивайте Claude про ваши траты" chevron onClick={() => setClaude(true)} />
         </Section>
       </Stack>
       {field && settings.data && (
         <SettingSheet key={field} field={field} initial={settings.data[field] ?? ''} onClose={() => setField(null)} />
       )}
+      {exporting && <ExportSheet onClose={() => setExporting(false)} />}
+      {claude && <ClaudeSheet onClose={() => setClaude(false)} />}
       {category && (
         <CategorySheet key={category.id ?? 'new'} initial={category} onClose={() => setCategory(null)} />
       )}
