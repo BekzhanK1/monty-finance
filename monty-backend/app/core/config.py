@@ -28,6 +28,12 @@ class Settings(BaseSettings):
 
     SIRI_BASIC_AUTH_USERNAME: str = ""
     SIRI_BASIC_AUTH_PASSWORD: str = ""
+
+    # Public base URL of this API: the OAuth issuer and the MCP endpoint (`{PUBLIC_API_URL}/mcp`) hang off it.
+    PUBLIC_API_URL: str = "https://api.monty.bekzhan.dev"
+    # Only these hosts (plus loopback, for Claude Code) may receive OAuth codes: a stranger's app can't
+    # talk someone into typing their link code into it.
+    MCP_REDIRECT_HOSTS: str = "claude.ai,claude.com"
     
     class Config:
         env_file = ".env"
