@@ -82,15 +82,20 @@ export const transactionsApi = {
   delete: async (id: string) => {
     await api.delete(`/transactions/${id}`);
   },
-  exportCsv: async (start_date?: string, end_date?: string) => {
-    const { data } = await api.get<Blob>('/transactions/export/csv', {
-      params: { start_date, end_date },
-      responseType: 'blob',
+  /** Dates are local days, both inclusive; leave both out for the whole history. */
+  exportTable: async (range: { start_date?: string; end_date?: string }) => {
+    const { data } = await api.get<string>('/transactions/export/csv', {
+      params: { ...range, format: 'tsv' },
+      responseType: 'text',
     });
+    return data;
+  },
+  downloadCsv: async (range: { start_date?: string; end_date?: string }) => {
+    const { data } = await api.get<Blob>('/transactions/export/csv', { params: range, responseType: 'blob' });
     const url = URL.createObjectURL(data);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `transactions_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `monty_${range.start_date ?? 'start'}_${range.end_date ?? 'today'}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   },

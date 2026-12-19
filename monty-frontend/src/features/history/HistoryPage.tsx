@@ -19,7 +19,8 @@ import {
 import { useDebouncedValue } from '@mantine/hooks';
 import { IconChevronLeft, IconChevronRight, IconDownload, IconSearch } from '@tabler/icons-react';
 import { haptic } from '../../lib/telegram';
-import { transactionsApi } from '../../services/finance';
+import { ExportSheet } from '../export/ExportSheet';
+import { monthDays } from '../export/exportRange';
 import type { Category, Transaction } from '../../types';
 import {
   useCategories,
@@ -53,6 +54,7 @@ export function HistoryPage() {
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebouncedValue(search.trim().toLowerCase(), 200);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const categoriesQuery = useCategories();
   const transactionsQuery = useTransactions(monthBounds(month.year, month.month));
@@ -113,11 +115,8 @@ export function HistoryPage() {
             variant="subtle"
             size="lg"
             radius="xl"
-            aria-label="Экспорт месяца в CSV"
-            onClick={() => {
-              const { start_date, end_date } = monthBounds(month.year, month.month);
-              void transactionsApi.exportCsv(start_date, end_date);
-            }}
+            aria-label="Экспорт месяца"
+            onClick={() => setExporting(true)}
           >
             <IconDownload size={20} />
           </ActionIcon>
@@ -220,6 +219,7 @@ export function HistoryPage() {
         categories={categoriesQuery.data ?? []}
         onClose={closeSheet}
       />
+      {exporting && <ExportSheet initialDays={monthDays(month.year, month.month)} onClose={() => setExporting(false)} />}
     </Container>
   );
 }
