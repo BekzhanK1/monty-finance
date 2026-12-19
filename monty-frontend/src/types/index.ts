@@ -42,6 +42,8 @@ export interface Goal {
   days_remaining: number;
   days_passed?: number;
   daily_needed: number;
+  /** What to put aside per month to reach the goal on its date. */
+  monthly_needed: number;
 }
 
 export interface Transaction {
@@ -86,7 +88,8 @@ export interface Settings {
   target_amount: string;
   target_date: string;
   salary_day: string;
-  total_budget: string;
+  /** Income expected per salary period, ₸; '' when not set. */
+  expected_income: string;
 }
 
 export interface BudgetConfig {

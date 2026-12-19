@@ -24,7 +24,9 @@ export function Section({ title, action, footer, bare = false, padded = false, c
             </Text>
           ) : <span />}
           {action && (
-            <UnstyledButton onClick={action.onClick} style={{ color: 'var(--monty-link)', fontSize: 14, fontWeight: 500 }}>
+            <UnstyledButton onClick={action.onClick}
+              // 44px tall tap target; the negative margin keeps the header row as it was.
+              style={{ color: 'var(--monty-link)', fontSize: 14, fontWeight: 500, padding: '12px 8px', margin: '-12px -8px' }}>
               {action.label}
             </UnstyledButton>
           )}

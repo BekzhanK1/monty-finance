@@ -4,14 +4,13 @@ Shared by the dashboard and the Telegram summaries so every surface shows the sa
 """
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 
-import pytz
 from sqlalchemy.orm import Session
 
 from app.finance.schemas import BudgetWithSpent
 from app.finance.services.budget_period_service import build_budgets_with_spent, date_range_to_datetimes, spent_by_category_between
-from app.finance.services.expense_parser import APP_TIMEZONE, local_today
+from app.finance.services.expense_parser import local_today
 from app.finance.services.salary_schedule import financial_period
 
 SPENDING_GROUPS = ("BASE", "COMFORT")
@@ -21,13 +20,11 @@ PACE_TOLERANCE = 5
 
 def local_day_window(day: date) -> tuple[datetime, datetime]:
     """Naive-UTC [start, end] of a local (Almaty) calendar day, matching how transactions are stored."""
-    start = APP_TIMEZONE.localize(datetime.combine(day, time.min)).astimezone(pytz.utc).replace(tzinfo=None)
-    end = APP_TIMEZONE.localize(datetime.combine(day + timedelta(days=1), time.min)).astimezone(pytz.utc).replace(tzinfo=None)
-    return start, end - timedelta(microseconds=1)
+    return date_range_to_datetimes(day, day)
 
 
 def spent_on_day(db: Session, budgets: list[BudgetWithSpent], day: date) -> int:
-    """Spending on a local day in the budgeted BASE/COMFORT categories (what the daily limit covers)."""
+    """Spending on a local day in BASE/COMFORT categories (what the daily limit covers)."""
     ids = {b.category_id for b in budgets if b.group in SPENDING_GROUPS}
     by_category = spent_by_category_between(db, *local_day_window(day))
     return sum(amount for category_id, amount in by_category.items() if category_id in ids)

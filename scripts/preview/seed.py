@@ -25,7 +25,7 @@ CATEGORIES = [
     ("Подушка", "🛟", CategoryGroup.SAVINGS, TransactionType.EXPENSE, 50_000),
     ("Зарплата", "💰", CategoryGroup.INCOME, TransactionType.INCOME, 0),
 ]
-SETTINGS = {"total_budget": "450000", "salary_day": "10", "target_amount": "3000000", "target_date": "2027-06-01"}
+SETTINGS = {"expected_income": "450000", "salary_day": "10", "target_amount": "3000000", "target_date": "2027-06-01"}
 
 
 def call(method: str, path: str, body: dict | None = None, token: str | None = None):

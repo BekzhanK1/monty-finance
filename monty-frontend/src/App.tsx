@@ -11,6 +11,7 @@ import { HistoryPage } from './features/history/HistoryPage';
 import { DeferredPage } from './features/deferred/DeferredPage';
 import { BudgetsPage } from './features/finance/BudgetsPage';
 import { Layout } from './features/shell/Layout';
+import { HowItWorksPage } from './features/help/HowItWorksPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -46,6 +47,7 @@ function App() {
         <Route path="deferred" element={<DeferredPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="budgets" element={<BudgetsPage />} />
+        <Route path="how" element={<HowItWorksPage />} />
         {/* Removed services: old links and Telegram buttons land on the home screen. */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

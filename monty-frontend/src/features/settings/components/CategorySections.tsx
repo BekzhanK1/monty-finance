@@ -31,7 +31,7 @@ export function CategorySections({ budgets, onEdit }: CategorySectionsProps) {
               title={b.category_name}
               trailing={b.limit_amount > 0
                 ? <Text fw={600}>{formatMoney(b.limit_amount)}</Text>
-                : <Text style={{ color: 'var(--monty-hint)' }}>Без лимита</Text>} />
+                : group === 'INCOME' ? undefined : <Text style={{ color: 'var(--monty-hint)' }}>Без лимита</Text>} />
           ))}
         </Section>
       ))}

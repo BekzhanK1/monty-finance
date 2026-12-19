@@ -28,14 +28,14 @@ import {
   useUpdateTransaction,
 } from '../finance/queries';
 import { TransactionRow } from '../finance/TransactionRow';
-import { AmountText, CategoryIcon, EmptyState, PageHeader, Section, groupTint, parseServerDate } from '../../ui';
+import { AmountText, CategoryIcon, EmptyState, PageHeader, Section, groupTint, parseServerDate, useMutationFeedback } from '../../ui';
 import { dayLabel, groupByDay, kindOf, monthBounds, totalsByKind, type KindFilter } from './history';
 
 const monthFormat = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' });
 const fullDateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+/** Tapping the active chip again clears the filter: no separate «Все» chip. */
 const KIND_CHIPS: { value: KindFilter; label: string }[] = [
-  { value: 'all', label: 'Все' },
   { value: 'expense', label: 'Расходы' },
   { value: 'income', label: 'Доходы' },
   { value: 'savings', label: 'Накопления' },
@@ -162,7 +162,7 @@ export function HistoryPage() {
                 checked={kind === c.value}
                 onChange={() => {
                   haptic('selection');
-                  setKind(c.value);
+                  setKind(kind === c.value ? 'all' : c.value);
                 }}
                 variant={kind === c.value ? 'filled' : 'light'}
                 radius="xl"
@@ -266,28 +266,27 @@ function TransactionSheet({
 
   const amount = typeof draft?.amount === 'number' ? Math.round(draft.amount) : 0;
 
-  const save = async () => {
+  // Errors show a snackbar and keep the sheet open; success closes it.
+  const feedback = useMutationFeedback(onClose);
+
+  const save = () => {
     if (!transaction || !draft || amount <= 0) return;
-    await update.mutateAsync({
+    update.mutate({
       id: transaction.id,
       amount,
       category_id: Number(draft.categoryId),
       comment: draft.comment.trim(),
-    });
-    haptic('success');
-    onClose();
+    }, feedback('Не получилось сохранить'));
   };
 
-  const doDelete = async () => {
+  const doDelete = () => {
     if (!transaction) return;
     if (!confirmDelete) {
       haptic('warning');
       setConfirmDelete(true);
       return;
     }
-    await remove.mutateAsync(transaction.id);
-    haptic('success');
-    onClose();
+    remove.mutate(transaction.id, feedback('Не получилось удалить'));
   };
 
   return (

@@ -112,23 +112,6 @@ class SiriExpenseResponse(BaseModel):
     message: str
 
 
-class AnalyticsResponse(BaseModel):
-    total_income: int
-    total_expenses: int
-    total_savings: int
-    balance: int
-    by_category: list[dict]
-    by_group: list[dict]
-    daily_data: list[dict]
-    top_expenses: list[dict] = []
-    by_user: list[dict] = []
-    comparison_previous_period: Optional[dict] = None
-    period_start: str = ""
-    period_end: str = ""
-    large_one_off_total: int = 0
-    budgets_with_spent: list[BudgetWithSpent] = Field(default_factory=list)
-
-
 class VoiceDraft(BaseModel):
     amount: int
     category_id: int

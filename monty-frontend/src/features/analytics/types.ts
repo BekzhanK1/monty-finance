@@ -40,7 +40,8 @@ export interface Insight {
 
 export interface Overview {
   period: { start: string; end: string; days_total: number; days_elapsed: number; is_current: boolean };
-  previous: PeriodTotals & { start: string; end: string };
+  /** `same_day`: a running period is compared with the previous one up to the same day. */
+  previous: PeriodTotals & { start: string; end: string; same_day: boolean };
   totals: PeriodTotals;
   budget_limit: number;
   forecast: {
@@ -51,15 +52,13 @@ export interface Overview {
     days_left: number;
     safe_per_day: number | null;
   } | null;
-  cumulative: { date: string; actual: number | null; pace: number | null; forecast: number | null }[];
+  cumulative: { date: string; actual: number | null; pace: number | null }[];
   structure: {
     basis: 'income' | 'spending';
     basis_amount: number;
     groups: { group: 'BASE' | 'COMFORT' | 'SAVINGS'; amount: number; share: number; target_share: number }[];
   };
   categories: CategoryStat[];
-  weekdays: { weekday: number; average: number; days: number }[];
-  heatmap: { date: string; expense: number; future: boolean }[];
   top_expenses: NotableTx[];
   anomalies: NotableTx[];
   by_user: { user_id: number; user_name: string; income: number; expense: number; savings: number; count: number }[];

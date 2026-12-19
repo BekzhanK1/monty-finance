@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Box, Group, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Box, Group, Stack, Text } from '@mantine/core';
 import {
   Area,
   Bar,
@@ -14,7 +13,7 @@ import {
 } from 'recharts';
 import { formatMoney } from '../../ui';
 import type { Overview, TrendPoint } from './types';
-import { WEEKDAYS_SHORT, calendarWeeks, compactTick, heatLevel, heatThresholds, parseDay } from './helpers';
+import { compactTick, parseDay } from './helpers';
 
 const dayMonth = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
 const monthShort = new Intl.DateTimeFormat('ru-RU', { month: 'short' });
@@ -64,12 +63,10 @@ function TooltipCard({ title, rows }: { title: string; rows: { label: string; va
 
 export function SpendChart({ data }: { data: Overview }) {
   const hasPace = data.budget_limit > 0;
-  const hasForecast = data.forecast !== null;
   return (
     <Stack gap={8}>
       <Group gap="md">
         <LegendKey color="var(--viz-1)" label="Потрачено" />
-        {hasForecast && <LegendKey color="var(--viz-1)" label="Прогноз" dashed />}
         {hasPace && <LegendKey color="var(--viz-muted)" label="Ровный темп бюджета" />}
       </Group>
       <Box h={200} aria-label="Накопленные расходы за период" role="img">
@@ -92,7 +89,6 @@ export function SpendChart({ data }: { data: Overview }) {
                 const row = payload[0].payload as Overview['cumulative'][number];
                 const rows = [
                   row.actual !== null ? { label: 'Потрачено', value: formatMoney(row.actual), color: 'var(--viz-1)' } : null,
-                  row.actual === null && row.forecast !== null ? { label: 'Прогноз', value: formatMoney(row.forecast), color: 'var(--viz-1)' } : null,
                   row.pace !== null ? { label: 'По плану', value: formatMoney(row.pace), color: 'var(--viz-muted)' } : null,
                 ].filter(Boolean) as { label: string; value: string; color?: string }[];
                 return <TooltipCard title={dayMonth.format(parseDay(String(label)))} rows={rows} />;
@@ -101,9 +97,6 @@ export function SpendChart({ data }: { data: Overview }) {
             {hasPace && <Line dataKey="pace" stroke="var(--viz-muted)" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
             <Area dataKey="actual" stroke="var(--viz-1)" strokeWidth={2} fill="var(--viz-1)" fillOpacity={0.1}
               dot={false} activeDot={{ r: 4, stroke: 'var(--monty-surface)', strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
-            {hasForecast && (
-              <Line dataKey="forecast" stroke="var(--viz-1)" strokeWidth={2} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
-            )}
           </ComposedChart>
         </ResponsiveContainer>
       </Box>
@@ -162,90 +155,6 @@ export function StructureChart({ structure }: { structure: Overview['structure']
         })}
       </Stack>
     </Stack>
-  );
-}
-
-// ---------- calendar heatmap ----------
-
-export function CalendarHeatmap({ days }: { days: Overview['heatmap'] }) {
-  const max = Math.max(0, ...days.map(d => d.expense));
-  const thresholds = heatThresholds(days.filter(d => !d.future).map(d => d.expense));
-  const [selected, setSelected] = useState<string | null>(null);
-  const weeks = calendarWeeks(days);
-  const picked = days.find(d => d.date === selected) ?? null;
-  const step = (level: number) => (level === 0 ? 'var(--monty-surface-2)' : `var(--viz-seq-${level})`);
-
-  return (
-    <Stack gap={8}>
-      <Box style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
-        {WEEKDAYS_SHORT.map(w => <Text key={w} size="xs" ta="center" style={{ color: 'var(--monty-hint)' }}>{w}</Text>)}
-      </Box>
-      <Stack gap={4}>
-        {weeks.map((week, wi) => (
-          <Box key={wi} style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
-            {week.map((cell, ci) => cell === null ? <span key={ci} /> : (
-              <UnstyledButton
-                key={cell.date}
-                onClick={() => setSelected(s => (s === cell.date ? null : cell.date))}
-                aria-label={`${dayMonth.format(parseDay(cell.date))}: ${cell.future ? 'ещё не наступил' : formatMoney(cell.expense)}`}
-                aria-pressed={selected === cell.date}
-                style={{
-                  aspectRatio: '1',
-                  borderRadius: 6,
-                  background: cell.future ? 'transparent' : step(heatLevel(cell.expense, thresholds)),
-                  border: cell.future ? '1px dashed var(--monty-separator)' : undefined,
-                  outline: selected === cell.date ? '2px solid var(--monty-text)' : undefined,
-                  outlineOffset: 1,
-                  display: 'grid',
-                  placeItems: 'center',
-                }}
-              >
-                <Text fz={10} fw={500} style={{ color: !cell.future && heatLevel(cell.expense, thresholds) > 0 ? `var(--viz-seq-ink-${heatLevel(cell.expense, thresholds)})` : 'var(--monty-hint)' }}>
-                  {parseDay(cell.date).getDate()}
-                </Text>
-              </UnstyledButton>
-            ))}
-          </Box>
-        ))}
-      </Stack>
-      <Group justify="space-between" wrap="nowrap" mt={2}>
-        <Text size="xs" style={{ color: 'var(--monty-subtitle)' }}>
-          {picked ? `${dayMonth.format(parseDay(picked.date))}: ${picked.future ? 'ещё впереди' : formatMoney(picked.expense)}` : 'Нажмите на день'}
-        </Text>
-        <Group gap={3} wrap="nowrap" aria-label="Шкала: от дней без трат до самых дорогих дней">
-          <Text size="xs" style={{ color: 'var(--monty-hint)' }}>0</Text>
-          {[0, 1, 2, 3, 4, 5].map(l => <span key={l} style={{ width: 10, height: 10, borderRadius: 3, background: step(l) }} />)}
-          <Text size="xs" style={{ color: 'var(--monty-hint)' }}>макс. {compactTick(max)}</Text>
-        </Group>
-      </Group>
-    </Stack>
-  );
-}
-
-// ---------- weekdays ----------
-
-export function WeekdayBars({ weekdays }: { weekdays: Overview['weekdays'] }) {
-  const max = Math.max(1, ...weekdays.map(w => w.average));
-  const peak = weekdays.reduce((a, b) => (b.average > a.average ? b : a), weekdays[0]);
-  return (
-    <Box style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, alignItems: 'end', height: 132 }}>
-      {weekdays.map(w => {
-        const isPeak = w.weekday === peak.weekday && w.average > 0;
-        return (
-          <Stack key={w.weekday} gap={4} align="center" justify="flex-end" h="100%" aria-label={`${WEEKDAYS_SHORT[w.weekday]}: в среднем ${formatMoney(w.average)}`}>
-            <Text fz={10} fw={600} style={{ color: 'var(--monty-text)', visibility: isPeak ? 'visible' : 'hidden' }}>
-              {compactTick(w.average)}
-            </Text>
-            <Box style={{
-              width: '100%', maxWidth: 24, height: `${Math.max(2, (w.average / max) * 84)}px`,
-              background: isPeak ? 'var(--viz-1)' : 'color-mix(in srgb, var(--viz-1) 45%, var(--monty-surface))',
-              borderRadius: '4px 4px 0 0',
-            }} />
-            <Text fz={11} style={{ color: 'var(--monty-hint)' }}>{WEEKDAYS_SHORT[w.weekday]}</Text>
-          </Stack>
-        );
-      })}
-    </Box>
   );
 }
 

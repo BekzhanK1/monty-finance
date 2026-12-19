@@ -26,7 +26,15 @@ export const mantineTheme = createTheme({
       defaultProps: { radius: 'lg', padding: 'md', withBorder: false, shadow: 'none' },
       styles: { root: { backgroundColor: 'var(--monty-surface)' } },
     },
-    Button: { defaultProps: { radius: 'md' }, styles: { root: { fontWeight: 600 } } },
+    Button: {
+      defaultProps: { radius: 'md' },
+      styles: { root: { fontWeight: 600 } },
+      // Destructive buttons read red in both themes (Mantine's light red turns grey-pink in dark).
+      vars: (_theme: unknown, props: { color?: string; variant?: string }) =>
+        props.color === 'red' && props.variant === 'light'
+          ? { root: { '--button-color': 'var(--monty-destructive)' } }
+          : { root: {} },
+    },
     Drawer: {
       styles: {
         content: { backgroundColor: 'var(--monty-surface)' },
@@ -39,7 +47,8 @@ export const mantineTheme = createTheme({
       styles: { title: { fontFamily: 'var(--monty-font-serif)', fontWeight: 600 } },
     },
     TextInput: { defaultProps: { radius: 'md' } },
-    NumberInput: { defaultProps: { radius: 'md' } },
+    // Steppers are 27×20 px targets that get hit by accident; the numeric keyboard is enough.
+    NumberInput: { defaultProps: { radius: 'md', hideControls: true } },
     Select: { defaultProps: { radius: 'md' } },
     SegmentedControl: {
       defaultProps: { radius: 'md' },

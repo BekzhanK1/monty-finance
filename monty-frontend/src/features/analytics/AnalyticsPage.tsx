@@ -6,7 +6,6 @@ import {
   Container,
   Group,
   Progress,
-  SegmentedControl,
   SimpleGrid,
   Skeleton,
   Stack,
@@ -18,52 +17,29 @@ import { haptic } from '../../lib/telegram';
 import { AmountText, CategoryIcon, EmptyState, ListRow, PageHeader, Section, formatMoney, groupTint, pluralRu } from '../../ui';
 import { useOverview, useRecurring, useTrends, type Range } from './queries';
 import { delta, parseDay, rangeLabel } from './helpers';
-import { CalendarHeatmap, SpendChart, StructureChart, TrendsChart, WeekdayBars } from './charts';
+import { SpendChart, StructureChart, TrendsChart } from './charts';
+import { HelpButton } from '../help/HelpButton';
 import type { Insight, Overview } from './types';
 
-type Mode = 'period' | 'd30' | 'd90';
-
-function isoDay(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function lastDays(n: number): Range {
-  const end = new Date();
-  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (n - 1));
-  return { start: isoDay(start), end: isoDay(end) };
-}
+/** Weeks per month for turning a weekly payment into a monthly one (52 / 12). */
+const WEEKS_PER_MONTH = 52 / 12;
 
 export function AnalyticsPage() {
-  const [mode, setMode] = useState<Mode>('period');
-  // Salary periods: a stack of earlier periods the user stepped back through (empty = current).
+  // Salary periods only: a stack of earlier periods the user stepped back through (empty = current).
   const [history, setHistory] = useState<Range[]>([]);
-  const range: Range | null = mode === 'd30' ? lastDays(30) : mode === 'd90' ? lastDays(90) : history.at(-1) ?? null;
+  const range: Range | null = history.at(-1) ?? null;
   const overview = useOverview(range);
   const data = overview.data;
 
   return (
     <Container size="sm" pb="var(--monty-page-pb)">
-      <PageHeader title="Анализ" />
+      <PageHeader title="Анализ" right={<HelpButton topic="analytics" />} />
 
       <Stack gap="sm" mt="sm">
-        <SegmentedControl
-          fullWidth
-          value={mode}
-          onChange={v => {
-            haptic('selection');
-            setMode(v as Mode);
-            setHistory([]);
-          }}
-          data={[
-            { value: 'period', label: 'Период' },
-            { value: 'd30', label: '30 дней' },
-            { value: 'd90', label: '90 дней' },
-          ]}
-        />
         <Group justify="space-between" wrap="nowrap">
           <ActionIcon variant="subtle" size="lg" radius="xl" aria-label="Предыдущий период"
-            disabled={mode !== 'period' || !data}
-            onClick={() => data && setHistory(h => [...h, { start: data.previous.start, end: data.previous.end }])}>
+            disabled={!data}
+            onClick={() => { haptic('selection'); if (data) setHistory(h => [...h, { start: data.previous.start, end: data.previous.end }]); }}>
             <IconChevronLeft size={22} />
           </ActionIcon>
           <Stack gap={0} align="center">
@@ -75,8 +51,8 @@ export function AnalyticsPage() {
             )}
           </Stack>
           <ActionIcon variant="subtle" size="lg" radius="xl" aria-label="Следующий период"
-            disabled={mode !== 'period' || history.length === 0}
-            onClick={() => setHistory(h => h.slice(0, -1))}>
+            disabled={history.length === 0}
+            onClick={() => { haptic('selection'); setHistory(h => h.slice(0, -1)); }}>
             <IconChevronRight size={22} />
           </ActionIcon>
         </Group>
@@ -110,6 +86,41 @@ function Content({ data }: { data: Overview }) {
   return (
     <Stack gap="lg">
       <KpiTiles data={data} />
+
+      <Section title="Категории" footer={`${data.previous.same_day ? 'Сравнение с тем же днём прошлого периода' : 'Сравнение с прошлым периодом'}. Нажмите, чтобы открыть операции.`}>
+        {expenseCats.map((c, i) => {
+          const d = c.change_pct;
+          const overLimit = c.limit !== null && c.amount > c.limit;
+          return (
+            <UnstyledButton key={c.category_id} className="monty-pressable" style={{ display: 'block', width: '100%' }}
+              onClick={() => navigate(`/transactions?category_id=${c.category_id}`)}>
+              <Group wrap="nowrap" gap={12} px={16} py={10} style={{ borderTop: i > 0 ? '0.5px solid var(--monty-separator)' : undefined }}>
+                <CategoryIcon icon={c.icon} tint={groupTint(c.group)} />
+                <Stack gap={5} style={{ flex: 1, minWidth: 0 }}>
+                  <Group justify="space-between" wrap="nowrap" gap="xs">
+                    <Text fw={500} lineClamp={1}>{c.name}</Text>
+                    <AmountText value={c.amount} fw={600} />
+                  </Group>
+                  <Box style={{ height: 4, borderRadius: 2, background: 'var(--monty-surface-2)' }}>
+                    <Box style={{ width: `${(c.amount / maxCat) * 100}%`, height: '100%', borderRadius: 2, background: groupTint(c.group) }} />
+                  </Box>
+                  <Group justify="space-between" wrap="nowrap">
+                    <Text size="xs" style={{ color: overLimit ? 'var(--monty-negative)' : 'var(--monty-hint)' }}>
+                      {c.limit !== null ? `${overLimit ? 'сверх лимита · ' : ''}лимит ${formatMoney(c.limit)}` : `${c.count} ${pluralRu(c.count, ['операция', 'операции', 'операций'])}`}
+                    </Text>
+                    {d !== null && (
+                      // Spending up is bad; for savings it is the other way round.
+                      <Text size="xs" fw={600} style={{ color: (d > 0) === (c.type === 'savings') ? 'var(--monty-income)' : 'var(--monty-negative)' }}>
+                        {d > 0 ? '▲' : d < 0 ? '▼' : ''} {Math.abs(d)}%
+                      </Text>
+                    )}
+                  </Group>
+                </Stack>
+              </Group>
+            </UnstyledButton>
+          );
+        })}
+      </Section>
 
       {data.insights.length > 0 && (
         <Stack gap={8}>{data.insights.map((insight, i) => <InsightCard key={i} insight={insight} />)}</Stack>
@@ -150,60 +161,15 @@ function Content({ data }: { data: Overview }) {
         </Section>
       )}
 
-      {data.structure.basis_amount > 0 && (
+      {data.structure.basis === 'income' && (
         <Section
           title="Правило 50/30/20"
           padded
-          footer={data.structure.basis === 'income'
-            ? 'Доля от дохода за период: необходимое (База), желания (Комфорт), накопления.'
-            : 'Доходов за период нет — доли считаются от всех трат.'}
+          footer="Доля от дохода за период: необходимое (База), желания (Комфорт), накопления. Без записанного дохода блок не показывается."
         >
           <StructureChart structure={data.structure} />
         </Section>
       )}
-
-      <Section title="Категории" footer="Сравнение с прошлым периодом. Нажмите, чтобы открыть операции.">
-        {expenseCats.map((c, i) => {
-          const d = c.change_pct;
-          const overLimit = c.limit !== null && c.amount > c.limit;
-          return (
-            <UnstyledButton key={c.category_id} className="monty-pressable" style={{ display: 'block', width: '100%' }}
-              onClick={() => navigate(`/transactions?category_id=${c.category_id}`)}>
-              <Group wrap="nowrap" gap={12} px={16} py={10} style={{ borderTop: i > 0 ? '0.5px solid var(--monty-separator)' : undefined }}>
-                <CategoryIcon icon={c.icon} tint={groupTint(c.group)} />
-                <Stack gap={5} style={{ flex: 1, minWidth: 0 }}>
-                  <Group justify="space-between" wrap="nowrap" gap="xs">
-                    <Text fw={500} lineClamp={1}>{c.name}</Text>
-                    <AmountText value={c.amount} fw={600} />
-                  </Group>
-                  <Box style={{ height: 4, borderRadius: 2, background: 'var(--monty-surface-2)' }}>
-                    <Box style={{ width: `${(c.amount / maxCat) * 100}%`, height: '100%', borderRadius: 2, background: groupTint(c.group) }} />
-                  </Box>
-                  <Group justify="space-between" wrap="nowrap">
-                    <Text size="xs" style={{ color: overLimit ? 'var(--monty-negative)' : 'var(--monty-hint)' }}>
-                      {c.limit !== null ? `${overLimit ? 'сверх лимита · ' : ''}лимит ${formatMoney(c.limit)}` : `${c.count} ${pluralRu(c.count, ['операция', 'операции', 'операций'])}`}
-                    </Text>
-                    {d !== null && (
-                      // Spending up is bad; for savings it is the other way round.
-                      <Text size="xs" fw={600} style={{ color: (d > 0) === (c.type === 'savings') ? 'var(--monty-income)' : 'var(--monty-negative)' }}>
-                        {d > 0 ? '▲' : d < 0 ? '▼' : ''} {Math.abs(d)}%
-                      </Text>
-                    )}
-                  </Group>
-                </Stack>
-              </Group>
-            </UnstyledButton>
-          );
-        })}
-      </Section>
-
-      <Section title="Календарь трат" padded>
-        <CalendarHeatmap days={data.heatmap} />
-      </Section>
-
-      <Section title="По дням недели" padded footer="Средние траты за день, включая дни без трат.">
-        <WeekdayBars weekdays={data.weekdays} />
-      </Section>
 
       <TrendsSection />
       <RecurringSection />
@@ -217,8 +183,10 @@ function Content({ data }: { data: Overview }) {
                 key={t.id}
                 divider={i > 0}
                 leading={<CategoryIcon icon={t.category_icon} />}
-                title={t.comment || t.category_name}
-                subtitle={anomaly ? `${t.category_name} · обычно ~${formatMoney(anomaly.typical ?? 0)}` : `${t.category_name} · ${t.user_name}`}
+                title={t.category_name}
+                subtitle={anomaly
+                  ? `${t.comment ? `${t.comment} · ` : ''}обычно ~${formatMoney(anomaly.typical ?? 0)}`
+                  : [t.comment, t.user_name].filter(Boolean).join(' · ')}
                 trailing={<AmountText value={t.amount} fw={600} />}
                 trailingSub={new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(parseDay(t.date))}
               />
@@ -255,6 +223,7 @@ function KpiTiles({ data }: { data: Overview }) {
     { label: 'Доходы', value: data.totals.income, prev: data.previous.income, upIsGood: true },
     { label: 'Отложено', value: data.totals.savings, prev: data.previous.savings, upIsGood: true },
   ];
+  const vs = data.previous.same_day ? 'к этому дню' : 'к прошлому';
   return (
     <SimpleGrid cols={2} spacing="sm">
       {tiles.map(t => {
@@ -264,7 +233,7 @@ function KpiTiles({ data }: { data: Overview }) {
             <Text size="xs" style={{ color: 'var(--monty-hint)' }}>{t.label}</Text>
             <Text fz={20} fw={700} lh={1.2} style={{ whiteSpace: 'nowrap' }}>{formatMoney(t.value)}</Text>
             <Text size="xs" fw={500} style={{ color: d ? (d.good ? 'var(--monty-income)' : 'var(--monty-negative)') : 'var(--monty-hint)' }}>
-              {d ? `${d.pct > 0 ? '▲' : d.pct < 0 ? '▼' : ''} ${Math.abs(d.pct)}% к прошлому` : 'нет данных для сравнения'}
+              {d ? `${d.pct > 0 ? '▲' : d.pct < 0 ? '▼' : ''} ${Math.abs(d.pct)}% ${vs}` : 'нет данных для сравнения'}
             </Text>
           </Stack>
         );
@@ -273,7 +242,7 @@ function KpiTiles({ data }: { data: Overview }) {
         <Text size="xs" style={{ color: 'var(--monty-hint)' }}>Норма сбережений</Text>
         <Text fz={20} fw={700} lh={1.2}>{data.totals.savings_rate !== null ? `${data.totals.savings_rate}%` : '—'}</Text>
         <Text size="xs" fw={500} style={{ color: 'var(--monty-hint)' }}>
-          {data.previous.savings_rate !== null ? `было ${data.previous.savings_rate}%` : 'доля дохода в накопления'}
+          {data.previous.savings_rate !== null ? `было ${data.previous.savings_rate}% ${vs}` : 'доход минус расходы'}
         </Text>
       </Stack>
     </SimpleGrid>
@@ -316,7 +285,7 @@ const nextFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short
 function RecurringSection() {
   const { data } = useRecurring();
   if (!data || data.length === 0) return null;
-  const monthly = data.reduce((s, r) => s + (r.cadence === 'weekly' ? r.amount * 4 : r.amount), 0);
+  const monthly = data.reduce((s, r) => s + (r.cadence === 'weekly' ? Math.round(r.amount * WEEKS_PER_MONTH) : r.amount), 0);
   return (
     <Section title="Регулярные платежи" footer={`≈ ${formatMoney(monthly)} в месяц. Найдено по повторяющимся тратам за полгода.`}>
       {data.map((r, i) => (
