@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl
 
 from app.core.config import settings
 from app.finance.models import User
-from app.food.models._constants import MVP_HOUSEHOLD_ID
+from app.core.household import MVP_HOUSEHOLD_ID
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 

@@ -29,21 +29,6 @@ def migrated_db():
 @pytest.fixture
 def db():
     session = SessionLocal()
-    from app.food.models import (
-        FoodDish, FoodDishIngredient, FoodIngredient, FoodMealCategory, FoodMealSlot,
-        FoodPantryItem, FoodShoppingItem, FoodShoppingList, FoodStockMovement, FoodStockTransfer,
-        FoodStockTransferLine, FoodWarehouse,
-    )
-    for model in (FoodStockMovement, FoodStockTransferLine, FoodStockTransfer, FoodShoppingItem, FoodShoppingList,
-                  FoodPantryItem, FoodWarehouse, FoodMealSlot, FoodDishIngredient, FoodDish, FoodMealCategory,
-                  FoodIngredient):
-        session.query(model).delete()
-    from app.journal.models import JournalEntry, JournalSettings
-    session.query(JournalEntry).delete()
-    session.query(JournalSettings).delete()
-    from app.wardrobe.models import WardrobeItem, WardrobeOutfit, WardrobeOutfitItem
-    for model in (WardrobeOutfitItem, WardrobeOutfit, WardrobeItem):
-        session.query(model).delete()
     session.query(Transaction).execution_options(**{INCLUDE_HIDDEN: True}).delete()
     session.query(MonthlyBudget).delete()
     session.query(SalaryDayChange).delete()

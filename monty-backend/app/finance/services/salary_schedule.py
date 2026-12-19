@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.finance.models import SalaryDayChange
 from app.finance.services.database import _clamped_day, _shift_month, get_financial_period
-from app.food.models._constants import MVP_HOUSEHOLD_ID
+from app.core.household import MVP_HOUSEHOLD_ID
 
 # The first rule covers all history; migration 0010 writes it with this date.
 BASE_DATE = date(1970, 1, 1)

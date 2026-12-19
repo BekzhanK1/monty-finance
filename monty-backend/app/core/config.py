@@ -17,15 +17,10 @@ class Settings(BaseSettings):
     TELEGRAM_CHAT_ID: str = ""
     OPENAI_API_KEY: str = ""
 
-    # Fernet key for journal text at rest (required in PROD, see app/journal/crypto.py)
-    JOURNAL_ENCRYPTION_KEY: str = ""
-    
     ALLOWED_TELEGRAM_IDS: str = "[]"
 
-    # Services switched off until the family uses them. Off: journal API answers 404 and no
-    # Telegram notifications are sent or scheduled (summaries, food and journal reminders,
+    # Off until the family uses them: no Telegram notifications are sent or scheduled (summaries,
     # per-transaction messages). The frontend hides them via src/lib/features.ts.
-    JOURNAL_ENABLED: bool = False
     NOTIFICATIONS_ENABLED: bool = False
 
     ENABLE_DEV_AUTH: bool = False
@@ -33,12 +28,6 @@ class Settings(BaseSettings):
 
     SIRI_BASIC_AUTH_USERNAME: str = ""
     SIRI_BASIC_AUTH_PASSWORD: str = ""
-
-    # Uploaded photos (wardrobe). Relative paths resolve from the working dir: /app in Docker,
-    # which is bind-mounted from the host, so files survive container rebuilds.
-    MEDIA_DIR: str = "media"
-    # Background removal for wardrobe photos (CPU, ~300 MB RAM while running). Off = originals only.
-    WARDROBE_CUTOUT_ENABLED: bool = True
     
     class Config:
         env_file = ".env"

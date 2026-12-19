@@ -7,7 +7,7 @@ from app.finance.services.salary_schedule import change_salary_day, current_sala
 from app.finance.services.settings_service import SettingsService
 from app.finance.services import notification_settings
 from app.finance.services.notification_settings import NOTIFICATIONS, is_valid_time
-from app.finance.services.scheduler import SENDERS, apply_notification_schedule, send_food_tomorrow_reminder
+from app.finance.services.scheduler import SENDERS, apply_notification_schedule
 from app.core.config import settings as app_settings
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -119,10 +119,7 @@ def send_test_notification(
 ):
     if notification_id not in NOTIFICATIONS:
         raise HTTPException(status_code=404, detail="Unknown notification")
-    if notification_id == "food":
-        sent = send_food_tomorrow_reminder(force=True)
-    else:
-        sent = SENDERS[notification_id][0]()
+    sent = SENDERS[notification_id][0]()
     if not sent:
         raise HTTPException(status_code=502, detail="Не удалось отправить сообщение в Telegram")
     return {"success": True}

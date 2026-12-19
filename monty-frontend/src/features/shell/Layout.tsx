@@ -11,8 +11,6 @@ export function Layout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const openVoice = useVoiceInput();
-  // Food and Journal render their own bottom tabs.
-  const showTabBar = !pathname.startsWith('/food') && !pathname.startsWith('/journal');
 
   const go = (path: string) => {
     if (path !== pathname) haptic('selection');
@@ -63,7 +61,7 @@ export function Layout() {
         <Outlet />
       </AppShell.Main>
 
-      {showTabBar && <TabBar pathname={pathname} onNavigate={go} />}
+      <TabBar pathname={pathname} onNavigate={go} />
     </AppShell>
   );
 }

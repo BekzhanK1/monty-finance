@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import Column, Index, Integer, String, BigInteger, Boolean, ForeignKey, DateTime, Date, Enum as SQLEnum, event, false
 from sqlalchemy.orm import Session, relationship, with_loader_criteria
 from app.core.config import Base
-from app.food.models._constants import MVP_HOUSEHOLD_ID
+from app.core.household import MVP_HOUSEHOLD_ID
 import enum
 
 class CategoryGroup(str, enum.Enum):
