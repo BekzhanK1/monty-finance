@@ -60,3 +60,11 @@ def test_transaction_notification_is_skipped_when_off(db, features_off, monkeypa
                                          amount=1_000, user_name="Аня")
 
     assert sent is False
+
+
+def test_unknown_keys_in_env_file_do_not_stop_the_api(tmp_path):
+    # Production .env still carries keys of removed services (Journal, Wardrobe).
+    env = tmp_path / ".env"
+    env.write_text("JOURNAL_ENCRYPTION_KEY=abc\nMEDIA_DIR=media\nWARDROBE_CUTOUT_ENABLED=true\nNOTIFICATIONS_ENABLED=true\n")
+    loaded = Settings(_env_file=env)
+    assert loaded.NOTIFICATIONS_ENABLED is True

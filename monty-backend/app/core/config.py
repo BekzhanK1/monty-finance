@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     
     class Config:
         env_file = ".env"
+        # Keys of removed features may linger in a server's .env; an unknown key must not stop the API.
+        extra = "ignore"
     
     @property
     def allowed_telegram_ids(self) -> List[int]:
