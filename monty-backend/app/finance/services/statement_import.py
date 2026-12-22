@@ -188,19 +188,24 @@ def _mark_duplicates(db: Session, drafts: list[StatementDraft]) -> None:
             draft.duplicate_of, draft.review = found.id, True
 
 
-def _require_no_gap(db: Session, user: User, statement: Statement) -> None:
+def _account_rows(db: Session, bank: str, account: str) -> list[StatementAccount]:
+    """One account is one row, whoever uploads. Two are only possible if both people were first at the same moment."""
+    return db.query(StatementAccount).filter_by(bank=bank, account=account).order_by(StatementAccount.id).all()
+
+
+def _require_no_gap(db: Session, statement: Statement) -> None:
     """The last covered day must be in the new statement: that file was made before the day was over."""
-    row = db.query(StatementAccount).filter_by(user_id=user.id, bank=statement.bank, account=statement.account).first()
-    if row and statement.covered_from > row.covered_until:
+    known_until = max((r.covered_until for r in _account_rows(db, statement.bank, statement.account)), default=None)
+    if known_until and statement.covered_from > known_until:
         raise InvalidInputError(
-            f"Выписка начинается с {statement.covered_from:%d.%m}, а прошлая была по {row.covered_until:%d.%m}: "
-            f"часть трат потеряется. Возьмите период с {row.covered_until:%d.%m} или раньше, повторы я уберу сам."
+            f"Выписка начинается с {statement.covered_from:%d.%m}, а прошлая была по {known_until:%d.%m}: "
+            f"часть трат потеряется. Возьмите период с {known_until:%d.%m} или раньше, повторы я уберу сам."
         )
 
 
 def review(db: Session, user: User, statement: Statement) -> tuple[list[StatementDraft], int]:
     """New operations with suggestions, and how many of the statement's lines are already imported."""
-    _require_no_gap(db, user, statement)
+    _require_no_gap(db, statement)
     since = settings.STATEMENT_IMPORT_SINCE
     drafts = _number([row for row in statement.rows if row.op_date >= since])
     imported = _imported_keys(db, statement.bank, statement.account, since)
@@ -220,11 +225,16 @@ _ACTIVE_DAYS = 30
 
 
 def _mark_covered(db: Session, user: User, bank: str, account: str, until: date) -> None:
-    row = db.query(StatementAccount).filter_by(user_id=user.id, bank=bank, account=account).first()
-    if row is None:
+    """The account goes to whoever uploaded last, so a partner's file sent once does not stay with you."""
+    rows = _account_rows(db, bank, account)
+    until = max([until, *(r.covered_until for r in rows)])
+    for extra in rows[1:]:
+        db.delete(extra)
+    db.flush()  # deletes go first: the unique key must not see both rows with one owner
+    if rows:
+        rows[0].user_id, rows[0].covered_until = user.id, until
+    else:
         db.add(StatementAccount(user_id=user.id, bank=bank, account=account, covered_until=until))
-    elif row.covered_until < until:
-        row.covered_until = until
 
 
 def active_accounts(db: Session, user: User | None = None) -> list[StatementAccount]:
