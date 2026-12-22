@@ -1,0 +1,215 @@
+"""Bank statement → reviewed transactions: what is new, what it probably is, and saving the decisions."""
+
+import json
+import re
+from collections import Counter, defaultdict
+from datetime import date
+
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.errors import DomainError, InvalidInputError, NotFoundError
+from app.finance.models import Category, StatementOperation, Transaction, TransactionSource, TransactionType, User
+from app.finance.schemas import StatementDraft, StatementImportRequest, StatementImportResponse, StatementItemKey
+from app.finance.services import expense_parser
+from app.finance.services.kaspi_statement import StatementRow
+from app.finance.services.siri_logger import SiriLog
+
+PURCHASE = "Покупка"
+FEES = "Разное"
+# Money that only moved between the person's own pockets. Cash is typed in when it is spent.
+NOT_SPENDING = {
+    "Поступление со": "Со своего счёта",
+    "Перевод на свой": "На свой счёт",
+    "Снятие": "Наличные: траты запишите вручную",
+}
+FX_DIFFERENCE = "Курсовая разница"
+# "Айгерім Б.": a person paid by QR. Their name is not sent to the LLM.
+_PERSON = re.compile(r"^\S+ \w\.$")
+
+Key = tuple[date, int, str, str, int]
+
+
+class AlreadyImportedError(DomainError):
+    status_code = 409
+
+
+def _key(item: StatementItemKey | StatementOperation) -> Key:
+    return (item.op_date, item.amount, item.kind, item.details, item.ordinal)
+
+
+def _number(rows: list[StatementRow]) -> list[StatementDraft]:
+    """Number equal lines within a day; see StatementOperation for why."""
+    seen: Counter = Counter()
+    drafts = []
+    for row in rows:
+        details = row.details[:255]
+        line = (row.op_date, row.amount, row.kind, details)
+        seen[line] += 1
+        drafts.append(StatementDraft(
+            op_date=row.op_date, amount=row.amount, kind=row.kind, details=details, ordinal=seen[line],
+        ))
+    return drafts
+
+
+def _imported_keys(db: Session, bank: str, account: str, since: date) -> set[Key]:
+    rows = db.query(StatementOperation).filter_by(bank=bank, account=account).filter(StatementOperation.op_date >= since)
+    return {_key(row) for row in rows}
+
+
+def _skip(draft: StatementDraft, note: str) -> None:
+    draft.skipped, draft.note = True, note
+
+
+def _cancel_refunded(drafts: list[StatementDraft]) -> None:
+    """A purchase and its full refund are two lines that add up to nothing: skip both."""
+    purchases: dict[tuple[str, int], list[StatementDraft]] = defaultdict(list)
+    for draft in drafts:
+        if draft.kind == PURCHASE and draft.amount < 0:
+            purchases[draft.details, -draft.amount].append(draft)
+    for refund in drafts:
+        if refund.kind != PURCHASE or refund.amount <= 0:
+            continue
+        match = next((p for p in purchases[refund.details, refund.amount] if p.op_date <= refund.op_date), None)
+        if match:
+            purchases[refund.details, refund.amount].remove(match)
+            _skip(match, "Покупка отменена")
+            _skip(refund, "Возврат отменённой покупки")
+
+
+def _apply_history(db: Session, drafts: list[StatementDraft]) -> None:
+    """Repeat the last decision for the same counterparty, including later category corrections."""
+    names = {d.details for d in drafts}
+    rows = (
+        db.query(StatementOperation, Transaction.category_id)
+        .outerjoin(Transaction, Transaction.id == StatementOperation.transaction_id)
+        .filter(StatementOperation.details.in_(names))
+        .order_by(StatementOperation.op_date, StatementOperation.id)
+        .all()
+    )
+    last: dict[tuple, tuple[bool, int | None]] = {}
+    for op, category_id in rows:
+        # A skipped purchase was a one-off (say, a refund), not a rule for the shop.
+        if category_id is not None or (op.skipped and op.kind != PURCHASE):
+            last[op.kind, op.amount > 0, op.details] = (op.skipped, category_id)
+    for draft in drafts:
+        if found := last.get((draft.kind, draft.amount > 0, draft.details)):
+            draft.category_id = found[1]
+            if found[0]:
+                _skip(draft, "Как в прошлый раз")
+
+
+def _ask_llm(merchants: list[str], categories: list[Category]) -> dict[str, int]:
+    """Merchant names → category ids. A failure only means more manual choices, never an error."""
+    log = SiriLog()
+    catalog = [{"id": c.id, "name": c.name} for c in categories]
+    prompt = (
+        "Определи категорию расхода для каждого продавца из банковской выписки (Казахстан).\n"
+        f"Категории: {json.dumps(catalog, ensure_ascii=False)}\n"
+        f"Продавцы: {json.dumps(dict(enumerate(merchants)), ensure_ascii=False)}\n"
+        "Если по названию нельзя понять, что это (например, ИП с фамилией), ставь null, не угадывай.\n"
+        'Ответь строго JSON: {"categories": {"0": 5, "1": null}}'
+    )
+    try:
+        response = expense_parser.get_openai_client().chat.completions.create(
+            model=expense_parser.PARSE_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0,
+            response_format={"type": "json_object"},
+            timeout=30,
+        )
+        answer = json.loads(response.choices[0].message.content or "{}").get("categories") or {}
+        allowed = {c.id for c in categories}
+        return {
+            name: answer[str(i)] for i, name in enumerate(merchants)
+            if isinstance(answer.get(str(i)), int) and answer[str(i)] in allowed
+        }
+    except Exception as exc:
+        log.error("statement categories failed", exc=exc)
+        return {}
+
+
+def _suggest(db: Session, drafts: list[StatementDraft]) -> None:
+    for draft in drafts:
+        if note := NOT_SPENDING.get(draft.kind):
+            _skip(draft, note)
+    undecided = [d for d in drafts if not d.skipped]
+    _apply_history(db, undecided)
+
+    categories = db.query(Category).order_by(Category.id).all()
+    by_name = {(c.name.casefold(), c.type): c.id for c in categories}
+    to_ask: dict[str, list[StatementDraft]] = defaultdict(list)
+    for draft in undecided:
+        if draft.skipped or draft.category_id:
+            continue
+        income = draft.amount > 0
+        if income and draft.kind == PURCHASE:
+            _skip(draft, FX_DIFFERENCE if FX_DIFFERENCE in draft.details else "Возврат: если покупка уже записана, исправьте её")
+        elif same := by_name.get((draft.details.casefold(), TransactionType.INCOME if income else TransactionType.EXPENSE)):
+            draft.category_id = same  # "Зарплата" → «Зарплата»
+        elif draft.kind in (PURCHASE, FEES) and not _PERSON.match(draft.details):
+            to_ask[draft.details].append(draft)
+    if to_ask:
+        expenses = [c for c in categories if c.type == TransactionType.EXPENSE]
+        for name, category_id in _ask_llm(list(to_ask), expenses).items():
+            for draft in to_ask[name]:
+                draft.category_id = category_id
+
+
+def review(db: Session, bank: str, account: str, rows: list[StatementRow]) -> tuple[list[StatementDraft], int]:
+    """New operations with suggestions, and how many of the statement's lines are already imported."""
+    since = settings.STATEMENT_IMPORT_SINCE
+    drafts = _number([row for row in rows if row.op_date >= since])
+    imported = _imported_keys(db, bank, account, since)
+    new = [d for d in drafts if _key(d) not in imported]
+    _cancel_refunded(new)
+    _suggest(db, new)
+    return new, len(drafts) - len(new)
+
+
+def _tenge(tiyn: int) -> int:
+    """Monty counts whole tenge; half rounds up, and an operation never becomes zero."""
+    return max(1, (abs(tiyn) + 50) // 100)
+
+
+def save(db: Session, user: User, body: StatementImportRequest) -> StatementImportResponse:
+    try:
+        saved = _add_all(db, user, body)
+        db.commit()
+    except IntegrityError as exc:
+        # A double tap, or both people uploading the same file: the unique key keeps the first one.
+        db.rollback()
+        raise AlreadyImportedError("Часть операций уже загружена. Откройте выписку ещё раз.") from exc
+    return StatementImportResponse(saved=saved, skipped=len(body.items) - saved)
+
+
+def _add_all(db: Session, user: User, body: StatementImportRequest) -> int:
+    categories = {c.id: c for c in db.query(Category).all()}
+    saved = 0
+    for item in body.items:
+        transaction = None
+        if item.category_id is not None:
+            category = categories.get(item.category_id)
+            if category is None:
+                raise NotFoundError("Категория не найдена. Загрузите выписку ещё раз.")
+            if (category.type == TransactionType.INCOME) != (item.amount > 0):
+                raise InvalidInputError(f"Категория «{category.name}» не подходит операции «{item.details}».")
+            transaction = Transaction(
+                user_id=user.id,
+                category_id=category.id,
+                amount=_tenge(item.amount),
+                comment=item.details,
+                transaction_date=expense_parser.transaction_datetime(item.op_date),
+                source=TransactionSource.STATEMENT.value,
+            )
+            db.add(transaction)
+            db.flush()  # the id is needed below
+            saved += 1
+        db.add(StatementOperation(
+            user_id=user.id, bank=body.bank, account=body.account,
+            op_date=item.op_date, amount=item.amount, kind=item.kind, details=item.details, ordinal=item.ordinal,
+            skipped=transaction is None,
+            transaction_id=transaction.id if transaction else None,
+        ))
+    return saved

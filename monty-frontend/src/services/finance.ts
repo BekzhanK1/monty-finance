@@ -7,6 +7,8 @@ import type {
   NotificationId,
   NotificationSettings,
   Settings,
+  StatementImport,
+  StatementParseResponse,
   Transaction,
   TransactionInput,
   User,
@@ -186,6 +188,23 @@ export const voiceApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 60_000,
     });
+    return data;
+  },
+};
+
+export const statementsApi = {
+  /** Bank PDF → operations to review. Nothing is saved server-side. */
+  parse: async (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    const { data } = await api.post<StatementParseResponse>('/statements/parse', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60_000,
+    });
+    return data;
+  },
+  import: async (payload: StatementImport) => {
+    const { data } = await api.post<{ saved: number; skipped: number }>('/statements/import', payload, { timeout: 60_000 });
     return data;
   },
 };

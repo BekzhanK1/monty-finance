@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from pydantic_settings import BaseSettings
@@ -22,6 +23,9 @@ class Settings(BaseSettings):
     # Off until the family uses them: no Telegram notifications are sent or scheduled (summaries,
     # per-transaction messages). The frontend hides them via src/lib/features.ts.
     NOTIFICATIONS_ENABLED: bool = False
+
+    # Card operations before this local day were typed in by hand: statement import ignores them.
+    STATEMENT_IMPORT_SINCE: date = date(2026, 12, 23)
 
     ENABLE_DEV_AUTH: bool = False
     DEV_AUTH_USER_ID: int = 1

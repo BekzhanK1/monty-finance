@@ -57,7 +57,7 @@ export interface Transaction {
   raw_text?: string | null;
 }
 
-export type TransactionSource = 'manual' | 'voice' | 'siri' | 'bot';
+export type TransactionSource = 'manual' | 'voice' | 'siri' | 'bot' | 'statement';
 
 export interface TransactionInput {
   category_id: number;
@@ -82,6 +82,35 @@ export interface VoiceDraft {
 export interface VoiceParseResponse {
   text: string;
   drafts: VoiceDraft[];
+}
+
+export interface StatementItem {
+  op_date: string;
+  /** Signed, in tiyn. */
+  amount: number;
+  kind: string;
+  details: string;
+  /** Number among equal operations of the same day. */
+  ordinal: number;
+  category_id: number | null;
+  skipped: boolean;
+  note: string | null;
+}
+
+export interface StatementParseResponse {
+  bank: 'kaspi';
+  account: string;
+  since: string;
+  covered_until: string;
+  already_imported: number;
+  items: StatementItem[];
+}
+
+export interface StatementImport {
+  bank: 'kaspi';
+  account: string;
+  /** `category_id: null` means "not an expense": remembered, but not recorded. */
+  items: Omit<StatementItem, 'skipped' | 'note'>[];
 }
 
 export interface Settings {

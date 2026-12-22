@@ -10,6 +10,7 @@ from app.finance.routers import (
     hidden_transactions,
     integrations,
     settings,
+    statements,
     transactions,
     voice,
 )
@@ -62,6 +63,7 @@ app.include_router(settings.router)
 app.include_router(analytics.router)
 app.include_router(integrations.router)
 app.include_router(voice.router)
+app.include_router(statements.router)
 app.include_router(claude_connector.router)
 
 

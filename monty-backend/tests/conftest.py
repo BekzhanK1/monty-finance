@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import SessionLocal, engine
 from app.core.migrations import run_migrations
-from app.finance.models import INCLUDE_HIDDEN, Category, CategoryGroup, MonthlyBudget, SalaryDayChange, Settings, Transaction, TransactionType, User
+from app.finance.models import INCLUDE_HIDDEN, Category, CategoryGroup, MonthlyBudget, SalaryDayChange, Settings, StatementOperation, Transaction, TransactionType, User
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -29,6 +29,7 @@ def migrated_db():
 @pytest.fixture
 def db():
     session = SessionLocal()
+    session.query(StatementOperation).delete()
     session.query(Transaction).execution_options(**{INCLUDE_HIDDEN: True}).delete()
     session.query(MonthlyBudget).delete()
     session.query(SalaryDayChange).delete()

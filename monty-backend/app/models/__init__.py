@@ -9,6 +9,7 @@ from app.finance.models import (
     MonthlyBudget,
     SalaryDayChange,
     Settings,
+    StatementOperation,
     Transaction,
     TransactionType,
     User,
@@ -21,6 +22,7 @@ __all__ = [
     "SalaryDayChange",
     "Transaction",
     "Settings",
+    "StatementOperation",
     "CategoryGroup",
     "TransactionType",
 ]

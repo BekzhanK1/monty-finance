@@ -4,7 +4,7 @@ import { AmountText, CategoryIcon, ListRow, groupTint, parseServerDate } from '.
 const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
 
-const SOURCE_LABEL: Record<string, string> = { voice: '🎤', siri: 'Siri', bot: 'бот' };
+const SOURCE_LABEL: Record<string, string> = { voice: '🎤', siri: 'Siri', bot: 'бот', statement: 'выписка' };
 
 interface TransactionRowProps {
   transaction: Transaction;

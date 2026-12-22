@@ -125,3 +125,43 @@ class VoiceDraft(BaseModel):
 class VoiceParseResponse(BaseModel):
     text: str
     drafts: list[VoiceDraft]
+
+
+class StatementItemKey(BaseModel):
+    op_date: date
+    amount: int  # signed, in tiyn
+    kind: str = Field(max_length=64)
+    details: str = Field(max_length=255)
+    ordinal: int = Field(ge=1)
+
+
+class StatementDraft(StatementItemKey):
+    """`category_id` is a suggestion; neither it nor `skipped` set means the person has to decide."""
+    category_id: Optional[int] = None
+    skipped: bool = False
+    note: Optional[str] = None
+
+
+class StatementParseResponse(BaseModel):
+    bank: str
+    account: str
+    since: date
+    covered_until: date
+    already_imported: int
+    items: list[StatementDraft]
+
+
+class StatementImportItem(StatementItemKey):
+    # None = not an expense: remembered, but no transaction is created.
+    category_id: Optional[int] = None
+
+
+class StatementImportRequest(BaseModel):
+    bank: Literal["kaspi"]
+    account: str = Field(min_length=1, max_length=8)
+    items: list[StatementImportItem] = Field(min_length=1, max_length=3000)
+
+
+class StatementImportResponse(BaseModel):
+    saved: int
+    skipped: int
