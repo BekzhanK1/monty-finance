@@ -43,7 +43,7 @@ export function SettingsPage() {
       <Stack gap="lg" mt="sm">
         <Section>
           <ListRow leading={<IconFileImport size={22} style={{ color: 'var(--monty-accent)' }} />} title="Загрузить выписку"
-            subtitle="Kaspi Gold, PDF" chevron onClick={() => { haptic('light'); setImporting(true); }} />
+            subtitle="Kaspi или Freedom, PDF" chevron onClick={() => { haptic('light'); setImporting(true); }} />
         </Section>
         {FEATURES.notifications && (
           <Section>

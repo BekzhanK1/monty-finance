@@ -7,18 +7,19 @@ the import is refused instead of silently losing money.
 Amounts still held by the bank (a clock icon in the PDF) are ordinary operations here: they count at once.
 """
 
-import io
 import re
-from dataclasses import dataclass
 from datetime import date, datetime
 
-from pypdf import PdfReader
-from pypdf.errors import PyPdfError
+from app.finance.services.bank_statement import (
+    CASH_NOTE,
+    OWN_ACCOUNT_NOTE,
+    Bank,
+    Statement,
+    StatementRow,
+    not_reconciled,
+)
 
-from app.core.errors import InvalidInputError
-
-NOT_A_STATEMENT = "Это не похоже на выписку Kaspi Gold. Нужен PDF на русском из приложения Kaspi."
-NOT_RECONCILED = "Суммы в выписке не сошлись с остатком, поэтому ничего не загружаю. Похоже, Kaspi изменил формат."
+TITLE = "Kaspi Gold"
 
 _AMOUNT = r"([+-]) ([\d \u00a0]+,\d\d) ₸"
 _ROW = re.compile(rf"^(\d\d\.\d\d\.\d\d) {_AMOUNT}\s+(\S.*?)(?:\s{{2,}}(.*))?$")
@@ -31,19 +32,13 @@ _DETAILS_WRAP = re.compile(r"^\s{3,}(\S.*)$")
 _LEGEND = "Сумма заблокирована"
 
 
-@dataclass(frozen=True)
-class StatementRow:
-    op_date: date
-    amount: int  # signed, in tiyn
-    kind: str
-    details: str
-
-
-@dataclass(frozen=True)
-class Statement:
-    account: str  # last 4 characters of the IBAN: enough to tell accounts apart, useless if leaked
-    covered_until: date
-    rows: list[StatementRow]
+_SKIP_NOTES = {
+    "Поступление со": OWN_ACCOUNT_NOTE,
+    "Перевод на свой": OWN_ACCOUNT_NOTE,
+    "Снятие": CASH_NOTE,
+}
+# Printed as a transfer to an own account, but things bought on credit appear in no other line.
+_LOAN_PAYMENT = "Оплата Kaspi Кредита"
 
 
 def _date(text: str) -> date:
@@ -58,7 +53,7 @@ def _tiyn(sign: str, text: str) -> int:
 def parse_text(text: str) -> Statement:
     period, account = _PERIOD.search(text), _ACCOUNT.search(text)
     if not period or not account:
-        raise InvalidInputError(NOT_A_STATEMENT)
+        raise not_reconciled(TITLE)
 
     lines = text.splitlines()
     # The closing balance is printed above the summary too; the summary's own pair comes last.
@@ -75,17 +70,19 @@ def parse_text(text: str) -> Statement:
             raw[-1][3] = f"{raw[-1][3]} {wrap.group(1).strip()}".strip()
 
     if len(balances) < 2 or balances[-2] + sum(r[1] for r in raw) != balances[-1]:
-        raise InvalidInputError(NOT_RECONCILED)
+        raise not_reconciled(TITLE)
     return Statement(
         account=account.group(1)[-4:],
         covered_until=_date(period.group(1)),
-        rows=[StatementRow(*r) for r in raw],
+        rows=[
+            StatementRow(*r, skip_note=None if r[3].startswith(_LOAN_PAYMENT) else _SKIP_NOTES.get(r[2])) for r in raw
+        ],
     )
 
 
-def parse_pdf(content: bytes) -> Statement:
-    try:
-        text = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(content)).pages)
-    except (PyPdfError, ValueError, KeyError) as exc:
-        raise InvalidInputError(NOT_A_STATEMENT) from exc
-    return parse_text(text)
+BANK = Bank(
+    title=TITLE,
+    marker=re.compile(r"Kaspi Gold за период с"),
+    read_page=lambda page: page.extract_text(),
+    parse_text=parse_text,
+)

@@ -127,6 +127,9 @@ class VoiceParseResponse(BaseModel):
     drafts: list[VoiceDraft]
 
 
+StatementBank = Literal["kaspi", "freedom"]
+
+
 class StatementItemKey(BaseModel):
     op_date: date
     amount: int  # signed, in tiyn
@@ -143,7 +146,7 @@ class StatementDraft(StatementItemKey):
 
 
 class StatementParseResponse(BaseModel):
-    bank: str
+    bank: StatementBank
     account: str
     since: date
     covered_until: date
@@ -157,7 +160,7 @@ class StatementImportItem(StatementItemKey):
 
 
 class StatementImportRequest(BaseModel):
-    bank: Literal["kaspi"]
+    bank: StatementBank
     account: str = Field(min_length=1, max_length=8)
     items: list[StatementImportItem] = Field(min_length=1, max_length=3000)
 

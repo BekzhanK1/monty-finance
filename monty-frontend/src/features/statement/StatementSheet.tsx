@@ -1,17 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Alert, Button, Drawer, FileButton, Group, Loader, Select, Stack, Text } from '@mantine/core';
+import { Alert, Button, Drawer, FileButton, Group, Loader, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { IconAlertCircle, IconFileTypePdf } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import dayjs from 'dayjs';
 import { haptic } from '../../lib/telegram';
 import { statementsApi } from '../../services/finance';
-import type { Category } from '../../types';
+import type { Category, StatementBank } from '../../types';
 import { AmountText, pluralRu, useSnackbar } from '../../ui';
 import { invalidateMoneyQueries, useCategories } from '../finance/queries';
 import { choose, sections, toImport, toRows, type Choice, type ReviewRow } from './review';
 
 const SKIP = 'skip';
+const BANKS: { value: StatementBank; label: string }[] = [
+  { value: 'kaspi', label: 'Kaspi Gold' },
+  { value: 'freedom', label: 'Freedom' },
+];
 const day = (value: string) => dayjs(value).format('DD.MM');
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -28,10 +32,11 @@ export function StatementSheet({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const categories = useCategories();
   const snack = useSnackbar();
+  const [bank, setBank] = useState<StatementBank>('kaspi');
   const [rows, setRows] = useState<ReviewRow[]>([]);
 
   const parse = useMutation({
-    mutationFn: (file: File) => statementsApi.parse(file),
+    mutationFn: (file: File) => statementsApi.parse(bank, file),
     onSuccess: data => { setRows(toRows(data.items)); haptic('success'); },
     onError: () => haptic('error'),
   });
@@ -60,6 +65,10 @@ export function StatementSheet({ onClose }: { onClose: () => void }) {
   const error = parse.isError ? errorMessage(parse.error, 'Не удалось прочитать выписку.')
     : save.isError ? errorMessage(save.error, 'Не удалось сохранить. Попробуйте ещё раз.') : null;
 
+  const bankChoice = (
+    <SegmentedControl fullWidth size="md" value={bank} data={BANKS}
+      onChange={value => { haptic('selection'); parse.reset(); setBank(value as StatementBank); }} />
+  );
   const picker = (label: string) => (
     <FileButton accept="application/pdf,.pdf" onChange={file => { if (file) { save.reset(); parse.mutate(file); } }}>
       {props => <Button {...props} size="md" leftSection={<IconFileTypePdf size={18} />}>{label}</Button>}
@@ -68,7 +77,7 @@ export function StatementSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <Drawer opened onClose={onClose} position="bottom" size="auto" radius="lg"
-      title={<Text fw={700} size="lg">{rows.length > 0 ? 'Проверьте операции' : 'Выписка Kaspi Gold'}</Text>}
+      title={<Text fw={700} size="lg">{rows.length > 0 ? 'Проверьте операции' : 'Загрузить выписку'}</Text>}
       styles={{
         content: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, maxHeight: '90dvh' },
         body: { paddingBottom: 'calc(16px + var(--monty-safe-bottom))' },
@@ -80,14 +89,15 @@ export function StatementSheet({ onClose }: { onClose: () => void }) {
           <Stack align="center" py="xl" gap="sm"><Loader type="dots" /><Text c="dimmed">Читаю выписку…</Text></Stack>
         ) : !statement ? (
           <>
+            {bankChoice}
             <Text size="sm" c="dimmed">
-              В приложении Kaspi откройте Kaspi Gold, сохраните выписку в PDF на русском и выберите её здесь.
-              Загружайте свою выписку сами: операции запишутся на вас. Сам файл Монти не хранит.
+              Сохраните выписку по карте в приложении банка: PDF на русском, не скриншот. Загружайте свою выписку сами: операции запишутся на вас. Сам файл Монти не хранит.
             </Text>
             {picker('Выбрать PDF')}
           </>
         ) : rows.length === 0 ? (
           <>
+            {bankChoice}
             <Text ta="center" py="md">
               {statement.already_imported > 0
                 ? `Новых операций нет: всё по ${day(statement.covered_until)} уже загружено.`

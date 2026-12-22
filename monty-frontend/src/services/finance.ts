@@ -7,6 +7,7 @@ import type {
   NotificationId,
   NotificationSettings,
   Settings,
+  StatementBank,
   StatementImport,
   StatementParseResponse,
   Transaction,
@@ -194,8 +195,9 @@ export const voiceApi = {
 
 export const statementsApi = {
   /** Bank PDF → operations to review. Nothing is saved server-side. */
-  parse: async (file: File) => {
+  parse: async (bank: StatementBank, file: File) => {
     const form = new FormData();
+    form.append('bank', bank);
     form.append('file', file);
     const { data } = await api.post<StatementParseResponse>('/statements/parse', form, {
       headers: { 'Content-Type': 'multipart/form-data' },

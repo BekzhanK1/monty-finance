@@ -13,17 +13,13 @@ from app.core.errors import DomainError, InvalidInputError, NotFoundError
 from app.finance.models import Category, StatementOperation, Transaction, TransactionSource, TransactionType, User
 from app.finance.schemas import StatementDraft, StatementImportRequest, StatementImportResponse, StatementItemKey
 from app.finance.services import expense_parser
-from app.finance.services.kaspi_statement import StatementRow
+from app.finance.services.bank_statement import StatementRow
 from app.finance.services.siri_logger import SiriLog
 
 PURCHASE = "Покупка"
-FEES = "Разное"
-# Money that only moved between the person's own pockets. Cash is typed in when it is spent.
-NOT_SPENDING = {
-    "Поступление со": "Со своего счёта",
-    "Перевод на свой": "На свой счёт",
-    "Снятие": "Наличные: траты запишите вручную",
-}
+# Kinds whose details name a shop or a service; the rest name people. "Разное" is a fee in Kaspi.
+ASK_LLM = (PURCHASE, "Платеж", "Разное")
+REFUND_NOTE = "Возврат: если покупка уже записана, исправьте её"
 FX_DIFFERENCE = "Курсовая разница"
 # "Айгерім Б.": a person paid by QR. Their name is not sent to the LLM.
 _PERSON = re.compile(r"^\S+ \w\.$")
@@ -49,6 +45,7 @@ def _number(rows: list[StatementRow]) -> list[StatementDraft]:
         seen[line] += 1
         drafts.append(StatementDraft(
             op_date=row.op_date, amount=row.amount, kind=row.kind, details=details, ordinal=seen[line],
+            skipped=row.skip_note is not None, note=row.skip_note,
         ))
     return drafts
 
@@ -94,6 +91,8 @@ def _apply_history(db: Session, drafts: list[StatementDraft]) -> None:
         if category_id is not None or (op.skipped and op.kind != PURCHASE):
             last[op.kind, op.amount > 0, op.details] = (op.skipped, category_id)
     for draft in drafts:
+        if draft.details.strip(" .") in ("", draft.kind):
+            continue  # "Пополнение." names nobody, so the last decision says nothing about this one
         if found := last.get((draft.kind, draft.amount > 0, draft.details)):
             draft.category_id = found[1]
             if found[0]:
@@ -131,9 +130,6 @@ def _ask_llm(merchants: list[str], categories: list[Category]) -> dict[str, int]
 
 
 def _suggest(db: Session, drafts: list[StatementDraft]) -> None:
-    for draft in drafts:
-        if note := NOT_SPENDING.get(draft.kind):
-            _skip(draft, note)
     undecided = [d for d in drafts if not d.skipped]
     _apply_history(db, undecided)
 
@@ -144,11 +140,11 @@ def _suggest(db: Session, drafts: list[StatementDraft]) -> None:
         if draft.skipped or draft.category_id:
             continue
         income = draft.amount > 0
-        if income and draft.kind == PURCHASE:
-            _skip(draft, FX_DIFFERENCE if FX_DIFFERENCE in draft.details else "Возврат: если покупка уже записана, исправьте её")
+        if income and (draft.kind == PURCHASE or "Возврат" in draft.details):
+            _skip(draft, FX_DIFFERENCE if FX_DIFFERENCE in draft.details else REFUND_NOTE)
         elif same := by_name.get((draft.details.casefold(), TransactionType.INCOME if income else TransactionType.EXPENSE)):
             draft.category_id = same  # "Зарплата" → «Зарплата»
-        elif draft.kind in (PURCHASE, FEES) and not _PERSON.match(draft.details):
+        elif draft.kind in ASK_LLM and not _PERSON.match(draft.details):
             to_ask[draft.details].append(draft)
     if to_ask:
         expenses = [c for c in categories if c.type == TransactionType.EXPENSE]

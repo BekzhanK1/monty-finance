@@ -1,12 +1,13 @@
 """Statement import. Every name and number here is made up: never paste rows of a real statement."""
 
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
 from app.core.errors import InvalidInputError
 from app.finance.models import Category, CategoryGroup, StatementOperation, Transaction, TransactionType
-from app.finance.services import kaspi_statement
+from app.finance.services import bank_statement, freedom_statement, kaspi_statement
 
 BUS = "24.12.26 - 110,00 ₸   Покупка      Автобус"
 TAXI = "24.12.26 - 1 990,50 ₸   Покупка      TAXI.GO"
@@ -38,8 +39,8 @@ def statement(*rows: str, closing: str | None = None) -> str:
 @pytest.fixture
 def upload(client, monkeypatch):
     def _upload(*rows: str):
-        monkeypatch.setattr(kaspi_statement, "parse_pdf", lambda _: kaspi_statement.parse_text(statement(*rows)))
-        res = client.post("/statements/parse", files={"file": ("s.pdf", b"%PDF", "application/pdf")})
+        monkeypatch.setattr(bank_statement, "parse_pdf", lambda *_: kaspi_statement.parse_text(statement(*rows)))
+        res = client.post("/statements/parse", data={"bank": "kaspi"}, files={"file": ("s.pdf", b"%PDF", "application/pdf")})
         assert res.status_code == 200, res.text
         return res.json()
     return _upload
@@ -83,10 +84,100 @@ def test_parse_refuses_when_the_balance_does_not_add_up():
         kaspi_statement.parse_text(statement(BUS, closing="+ 100 000,00"))
 
 
-def test_not_a_statement(client):
-    res = client.post("/statements/parse", files={"file": ("x.pdf", b"hello", "application/pdf")})
-    assert res.status_code == 422
-    assert "не похоже на выписку" in res.json()["detail"]
+@pytest.fixture
+def pdf(monkeypatch):
+    """Make the PDF reader return these page texts."""
+    def _pdf(*texts: str):
+        pages = [SimpleNamespace(extract_text=lambda text=text, **_: text) for text in texts]
+        monkeypatch.setattr(bank_statement, "PdfReader", lambda _: SimpleNamespace(pages=pages))
+    return _pdf
+
+
+def parse_error(client, bank: str) -> str:
+    res = client.post("/statements/parse", data={"bank": bank}, files={"file": ("x.pdf", b"hello", "application/pdf")})
+    assert res.status_code == 422, res.text
+    return res.json()["detail"]
+
+
+def test_unreadable_file(client):
+    assert "Не удалось прочитать файл" in parse_error(client, "kaspi")
+
+
+def test_some_other_pdf(client, pdf):
+    pdf("Меню ресторана")
+    assert "не похоже на выписку Freedom" in parse_error(client, "freedom")
+
+
+def test_statement_of_the_other_bank(client, pdf):
+    pdf(statement(BUS))
+    assert "Это выписка Kaspi Gold, а выбран Freedom" in parse_error(client, "freedom")
+
+
+def freedom(*pages: str, **totals: str) -> str:
+    header = "\n".join([
+        'АО "Фридом Банк Казахстан"', "Выписка по карте Deposit Card", "за период с 20.12.2026 по 25.12.2026",
+        "KZ00000A000001234USD USD 0.00 $", "KZ00000A000005678KZT KZT 10.00 ₸",
+        *(f"{kind} {totals.get(kind.split()[0], '0.00')}₸" for kind in freedom_statement.KINDS if kind != "Сумма в обработке"),
+        f"Сумма в обработке {totals.get('Held', '0.00')}₸",
+    ])
+    table = "Подлинность справки\nДата Сумма Валюта Операция Детали\n"
+    return "\f".join([header, *(table + page for page in pages)])
+
+
+SPLIT = freedom_statement.CELL_BREAK
+
+
+def test_freedom_joins_a_row_split_between_pages():
+    parsed = freedom_statement.parse_text(freedom(
+        "24.12.2026\n -800.00 ₸ KZT Сумма в \nобработке IP TEST ASTANA KZ\n"
+        "24.12.2026 -1,500.50 ₸ KZT Покупка PIZZA ASTANA KZ\n"
+        f"{SPLIT}Перевод вклада по Договору \n№KZ1 от \n24.12.2026. Вкладчик: Тестова\n",
+        "24.12.2026 +3,000.00 ₸ KZT Пополнение А.\n"
+        "23.12.2026 -700.00 ₸ KZT Платеж ТОО \"Shop\" За оплату билета\n/услугу/продукты /товар заказ 77 Shop\n"
+        "23.12.2026 -100.00 ₸ KZT Перевод Асем Т. Безвозмездный перевод\n",
+        Held="800.00", Покупка="-1,500.50", Пополнение="+3,000.00", Платеж="-700.00", Перевод="-100.00",
+    ).replace("Платеж по кредиту -700.00", "Платеж по кредиту 0.00"))
+    assert (parsed.account, parsed.covered_until) == ("5678", date(2026, 12, 25))
+    assert [(r.amount, r.kind, r.details, r.skip_note is not None) for r in parsed.rows] == [
+        # A held amount is already a purchase, so it is not imported again once the bank confirms it.
+        (-80000, "Покупка", "IP TEST ASTANA KZ", False),
+        (-150050, "Покупка", "PIZZA ASTANA KZ", False),
+        (300000, "Пополнение", "С вклада", True),
+        (-70000, "Платеж", 'ТОО "Shop"', False),
+        (-10000, "Перевод", "Асем Т.", False),
+    ]
+
+
+def test_freedom_details_continued_on_the_next_page():
+    parsed = freedom_statement.parse_text(freedom(
+        "24.12.2026 -10.00 ₸ KZT Покупка LONG SHOP\n",
+        "ASTANA KZ\n24.12.2026 -20.00 ₸ KZT Покупка B\n", Покупка="-30.00",
+    ))
+    assert [r.details for r in parsed.rows] == ["LONG SHOP ASTANA KZ", "B"]
+
+
+@pytest.mark.parametrize("row, total", [
+    ("24.12.2026 -10.00 ₸ KZT Покупка A", "-20.00"),  # a row was lost
+    ("24.12.2026 -10.00 ₸ KZT Новинка A", "0.00"),  # an unknown kind of operation
+])
+def test_freedom_refuses_what_it_does_not_understand(row, total):
+    with pytest.raises(InvalidInputError, match="не сошлись"):
+        freedom_statement.parse_text(freedom(row, Покупка=total))
+
+
+def test_freedom_refuses_foreign_currency():
+    with pytest.raises(InvalidInputError, match="USD"):
+        freedom_statement.parse_text(freedom("24.12.2026 -10.00 $ USD Покупка A", Покупка="-10.00"))
+
+
+def test_loan_payment_and_nameless_top_up_are_left_to_the_person(upload, confirm, fake_openai):
+    rows = ["- 9 000,00 ₸   Перевод на свой      Оплата Kaspi Кредита", "+ 10,00 ₸   Пополнение      Пополнение."]
+    first = upload(*(f"24.12.26 {r}" for r in rows))
+    assert [(i["category_id"], i["skipped"]) for i in first["items"]] == [(None, False)] * 2
+    for item in first["items"]:
+        item["skipped"] = True
+    confirm(first)
+    assert [i["skipped"] for i in upload(*(f"25.12.26 {r}" for r in rows))["items"]] == [True, False]
 
 
 def test_operations_before_the_start_date_are_ignored(upload, fake_openai):

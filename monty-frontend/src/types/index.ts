@@ -84,6 +84,8 @@ export interface VoiceParseResponse {
   drafts: VoiceDraft[];
 }
 
+export type StatementBank = 'kaspi' | 'freedom';
+
 export interface StatementItem {
   op_date: string;
   /** Signed, in tiyn. */
@@ -98,7 +100,7 @@ export interface StatementItem {
 }
 
 export interface StatementParseResponse {
-  bank: 'kaspi';
+  bank: StatementBank;
   account: string;
   since: string;
   covered_until: string;
@@ -107,7 +109,7 @@ export interface StatementParseResponse {
 }
 
 export interface StatementImport {
-  bank: 'kaspi';
+  bank: StatementBank;
   account: string;
   /** `category_id: null` means "not an expense": remembered, but not recorded. */
   items: Omit<StatementItem, 'skipped' | 'note'>[];
