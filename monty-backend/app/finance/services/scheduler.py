@@ -6,6 +6,7 @@ import pytz
 from app.core.config import SessionLocal, settings
 from app.finance.services.digest_service import send_evening_summary, send_morning_summary
 from app.finance.services.notification_settings import NOTIFICATIONS, get_notification, parse_time
+from app.finance.services.telegram_statements import send_reminders
 
 TIMEZONE = pytz.timezone("Asia/Almaty")
 scheduler = AsyncIOScheduler(timezone=TIMEZONE)
@@ -58,6 +59,15 @@ def setup_scheduler():
         apply_notification_schedule(db)
     finally:
         db.close()
+
+    # Wednesday and Sunday evening: often enough to act on the numbers, rare enough to keep doing it.
+    scheduler.add_job(
+        send_reminders,
+        trigger=CronTrigger(day_of_week="wed,sun", hour=20, timezone=TIMEZONE),
+        id="statement_reminder",
+        name="Telegram: statement reminder",
+        replace_existing=True,
+    )
 
     print("Scheduler configured:")
     for job in scheduler.get_jobs():

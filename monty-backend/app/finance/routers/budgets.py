@@ -5,6 +5,7 @@ from app.core.config import get_db
 from app.finance.models import User
 from app.finance.schemas import DashboardResponse
 from app.middleware.auth import get_current_user
+from app.finance.services import statement_import
 from app.finance.services.settings_service import SettingsService
 from app.finance.services.daily_budget import compute_day_budget
 
@@ -29,4 +30,5 @@ def get_current_budgets(
         period_start=day_budget.period_start,
         period_end=day_budget.period_end,
         spent_today=day_budget.spent_today,
+        statements_until=statement_import.covered_until(db),
     )

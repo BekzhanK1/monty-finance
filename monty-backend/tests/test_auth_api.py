@@ -17,6 +17,8 @@ BOT_TOKEN = "123456:test-bot-token"
 
 # Routes reachable without a user token, and why.
 PUBLIC_ROUTES = {
+    # Called by Telegram: checks its own secret header (tests/test_telegram_statements.py).
+    ("POST", "/telegram/webhook"),
     ("GET", "/"),  # liveness
     ("GET", "/health"),  # liveness
     ("POST", "/auth/telegram"),  # login: checks the signed initData itself

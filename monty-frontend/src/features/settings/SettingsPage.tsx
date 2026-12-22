@@ -1,7 +1,7 @@
 import { Container, Skeleton, Stack } from '@mantine/core';
-import { IconBell, IconDownload, IconHelpCircle, IconSparkles } from '@tabler/icons-react';
+import { IconBell, IconDownload, IconFileImport, IconHelpCircle, IconSparkles } from '@tabler/icons-react';
 import { useCallback, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { haptic } from '../../lib/telegram';
 import { EmptyState, ListRow, PageHeader, Section } from '../../ui';
 import { useSecretTap } from '../deferred/secretTap';
@@ -13,6 +13,7 @@ import { SettingSheet } from './components/SettingSheet';
 import { FEATURES } from '../../lib/features';
 import { ClaudeSheet } from '../claude/ClaudeSheet';
 import { ExportSheet } from '../export/ExportSheet';
+import { StatementSheet } from '../statement/StatementSheet';
 import { useBudgetConfigs } from './queries';
 import { plannedSavings, plannedSpending, withLimits } from './settings';
 import { HelpButton } from '../help/HelpButton';
@@ -31,6 +32,10 @@ export function SettingsPage() {
   const [field, setField] = useState<SettingKey | null>(null);
   const [category, setCategory] = useState<CategoryDraft | null>(null);
   const [exporting, setExporting] = useState(false);
+  // `?statement=<file id>`: opened from the bot's message about a shared PDF.
+  const [params, setParams] = useSearchParams();
+  const sharedFile = params.get('statement') ?? undefined;
+  const [importing, setImporting] = useState(sharedFile !== undefined);
   const [claude, setClaude] = useState(false);
   const isError = settings.isError || budgets.isError || categories.isError;
   const rows = categories.data && budgets.data ? withLimits(categories.data, budgets.data) : null;
@@ -39,6 +44,10 @@ export function SettingsPage() {
     <Container size="sm" pb="var(--monty-page-pb)">
       <PageHeader title={<span onClick={openDeferred}>Настройки</span>} right={<HelpButton topic="budget" />} />
       <Stack gap="lg" mt="sm">
+        <Section>
+          <ListRow leading={<IconFileImport size={22} style={{ color: 'var(--monty-accent)' }} />} title="Загрузить выписку"
+            subtitle="Kaspi или Freedom, PDF" chevron onClick={() => { haptic('light'); setImporting(true); }} />
+        </Section>
         {FEATURES.notifications && (
           <Section>
             <ListRow leading={<IconBell size={22} style={{ color: 'var(--monty-accent)' }} />} title="Уведомления"
@@ -74,6 +83,8 @@ export function SettingsPage() {
         <SettingSheet key={field} field={field} initial={settings.data[field] ?? ''} onClose={() => setField(null)} />
       )}
       {exporting && <ExportSheet onClose={() => setExporting(false)} />}
+      {importing && <StatementSheet telegramFileId={sharedFile}
+        onClose={() => { setImporting(false); setParams({}, { replace: true }); }} />}
       {claude && <ClaudeSheet onClose={() => setClaude(false)} />}
       {category && (
         <CategorySheet key={category.id ?? 'new'} initial={category} onClose={() => setCategory(null)} />

@@ -88,6 +88,8 @@ class DashboardResponse(BaseModel):
     period_end: Optional[date] = None
     # Today's (local day) spending in budgeted BASE/COMFORT categories — fixes the daily limit.
     spent_today: int = 0
+    # The oldest end date among recently uploaded statements: later card spending is not known yet.
+    statements_until: Optional[date] = None
 
 
 class CategoryCreate(BaseModel):
@@ -125,3 +127,56 @@ class VoiceDraft(BaseModel):
 class VoiceParseResponse(BaseModel):
     text: str
     drafts: list[VoiceDraft]
+
+
+StatementBank = Literal["kaspi", "freedom"]
+
+
+class StatementItemKey(BaseModel):
+    op_date: date
+    amount: int  # signed, in tiyn
+    kind: str = Field(max_length=64)
+    details: str = Field(max_length=255)
+    ordinal: int = Field(ge=1)
+
+
+class StatementDraft(StatementItemKey):
+    """`category_id` is a suggestion; neither it nor `skipped` set means the person has to decide."""
+    category_id: Optional[int] = None
+    skipped: bool = False
+    note: Optional[str] = None
+    # Must be seen by a person: undecided, guessed by the LLM, a refund or a possible duplicate.
+    review: bool = False
+    # The person's own name for this counterparty, taken from the last operation they renamed.
+    comment: Optional[str] = None
+    # A transaction typed in by hand that looks like this very operation.
+    duplicate_of: Optional[str] = None
+
+
+class StatementParseResponse(BaseModel):
+    bank: StatementBank
+    account: str
+    since: date
+    covered_until: date
+    already_imported: int
+    items: list[StatementDraft]
+
+
+class StatementImportItem(StatementItemKey):
+    # None = not an expense: remembered, but no transaction is created.
+    category_id: Optional[int] = None
+    comment: Optional[str] = Field(default=None, max_length=255)
+    # Set when the operation is not recorded because this transaction already is it.
+    duplicate_of: Optional[str] = Field(default=None, max_length=36)
+
+
+class StatementImportRequest(BaseModel):
+    bank: StatementBank
+    account: str = Field(min_length=1, max_length=8)
+    covered_until: date
+    items: list[StatementImportItem] = Field(min_length=1, max_length=3000)
+
+
+class StatementImportResponse(BaseModel):
+    saved: int
+    skipped: int

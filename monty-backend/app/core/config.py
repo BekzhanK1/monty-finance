@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from pydantic_settings import BaseSettings
@@ -23,6 +24,9 @@ class Settings(BaseSettings):
     # per-transaction messages). The frontend hides them via src/lib/features.ts.
     NOTIFICATIONS_ENABLED: bool = False
 
+    # Card operations before this local day were typed in by hand: statement import ignores them.
+    STATEMENT_IMPORT_SINCE: date = date(2026, 12, 23)
+
     ENABLE_DEV_AUTH: bool = False
     DEV_AUTH_USER_ID: int = 1
 
@@ -31,6 +35,8 @@ class Settings(BaseSettings):
 
     # Public base URL of this API: the OAuth issuer and the MCP endpoint (`{PUBLIC_API_URL}/mcp`) hang off it.
     PUBLIC_API_URL: str = "https://api.monty.bekzhan.dev"
+    # The Mini App itself: buttons in bot messages open it.
+    PUBLIC_APP_URL: str = "https://monty.bekzhan.dev"
     # Only these hosts (plus loopback, for Claude Code) may receive OAuth codes: a stranger's app can't
     # talk someone into typing their link code into it.
     MCP_REDIRECT_HOSTS: str = "claude.ai,claude.com"

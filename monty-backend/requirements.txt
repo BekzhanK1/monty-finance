@@ -37,6 +37,7 @@ pycparser==3.0
 pydantic-settings==2.15.0
 pydantic==2.14.4
 pydantic_core==2.50.5
+pypdf==6.17.0
 pyjwt==2.15.1
 python-dotenv==1.0.0
 python-jose==3.3.0

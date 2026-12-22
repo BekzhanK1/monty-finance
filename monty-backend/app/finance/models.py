@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, Index, Integer, String, BigInteger, Boolean, ForeignKey, DateTime, Date, Enum as SQLEnum, event, false
+from sqlalchemy import Column, Index, Integer, String, BigInteger, Boolean, ForeignKey, DateTime, Date, Enum as SQLEnum, UniqueConstraint, event, false
 from sqlalchemy.orm import Session, relationship, with_loader_criteria
 from app.core.config import Base
 from app.core.household import MVP_HOUSEHOLD_ID
@@ -21,6 +21,7 @@ class TransactionSource(str, enum.Enum):
     VOICE = "voice"
     SIRI = "siri"
     BOT = "bot"
+    STATEMENT = "statement"
 
 class User(Base):
     __tablename__ = "users"
@@ -91,6 +92,47 @@ class Transaction(Base):
 
     user = relationship("User", back_populates="transactions")
     category = relationship("Category", back_populates="transactions")
+
+
+class StatementOperation(Base):
+    """A bank statement line that was already reviewed, including the ones that are not an expense.
+
+    Banks give no operation id, and two equal coffees on one day are two real operations. So `ordinal`
+    numbers equal lines within a day (1, 2, …): the same line in the next, overlapping statement gets
+    the same number and is recognised, while a third coffee gets a new one.
+    """
+
+    __tablename__ = "statement_operations"
+    __table_args__ = (
+        UniqueConstraint("bank", "account", "op_date", "amount", "kind", "details", "ordinal", name="uq_statement_operation"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    bank = Column(String(16), nullable=False)
+    account = Column(String(8), nullable=False)
+    op_date = Column(Date, nullable=False)
+    amount = Column(BigInteger, nullable=False)  # signed, in tiyn
+    kind = Column(String(64), nullable=False)
+    details = Column(String(255), nullable=False, index=True)
+    ordinal = Column(Integer, nullable=False)
+    # "Not an expense" chosen in the review; kept so the line never comes back.
+    skipped = Column(Boolean, nullable=False)
+    # Deleting the transaction keeps this row, so a deleted expense is not imported again.
+    transaction_id = Column(String(36), ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True)
+
+
+class StatementAccount(Base):
+    """How far a person's bank account is covered by uploaded statements."""
+
+    __tablename__ = "statement_accounts"
+    __table_args__ = (UniqueConstraint("user_id", "bank", "account", name="uq_statement_account"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    bank = Column(String(16), nullable=False)
+    account = Column(String(8), nullable=False)
+    covered_until = Column(Date, nullable=False)
 
 
 # Execution option that lets a statement see hidden transactions.

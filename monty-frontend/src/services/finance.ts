@@ -7,6 +7,9 @@ import type {
   NotificationId,
   NotificationSettings,
   Settings,
+  StatementBank,
+  StatementImport,
+  StatementParseResponse,
   Transaction,
   TransactionInput,
   User,
@@ -186,6 +189,28 @@ export const voiceApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 60_000,
     });
+    return data;
+  },
+};
+
+export const statementsApi = {
+  /** Bank PDF, picked here or already shared to the bot → operations to review. Nothing is saved server-side. */
+  parse: async (source: { bank: StatementBank; file: File } | { telegramFileId: string }) => {
+    const form = new FormData();
+    if ('file' in source) {
+      form.append('bank', source.bank);
+      form.append('file', source.file);
+    } else {
+      form.append('telegram_file_id', source.telegramFileId);
+    }
+    const { data } = await api.post<StatementParseResponse>('/statements/parse', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60_000,
+    });
+    return data;
+  },
+  import: async (payload: StatementImport) => {
+    const { data } = await api.post<{ saved: number; skipped: number }>('/statements/import', payload, { timeout: 60_000 });
     return data;
   },
 };
