@@ -1,11 +1,11 @@
 """Statements shared to the bot. All names and numbers are made up."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from app.core.config import settings
-from app.finance.models import StatementAccount, Transaction
+from app.finance.models import StatementAccount, StatementOperation, Transaction
 from app.finance.services import bank_statement, kaspi_statement, telegram_statements
 from app.finance.services.expense_parser import local_today
 from tests.test_statement_import import BUS, TAXI, statement
@@ -41,28 +41,49 @@ def press_record(sender: int = 111) -> dict:
     }}
 
 
-def test_share_then_record_in_one_tap(client, db, bot):
+@pytest.fixture
+def known(db, client):
+    """Both shops were recorded before, so Monty has the person's own decision for them."""
+    for name in ("TAXI.GO", "Автобус"):
+        t = Transaction(user_id=1, category_id=2, amount=1, comment=name, source="statement", transaction_date=datetime(2026, 12, 1))
+        db.add(t)
+        db.flush()
+        db.add(StatementOperation(user_id=1, bank="kaspi", account="9999", op_date=date(2026, 12, 1), amount=-100,
+                                  kind="Покупка", details=name, ordinal=1, skipped=False, transaction_id=t.id))
+    db.commit()
+
+
+def test_share_then_record_in_one_tap(client, db, bot, known):
     assert post(client, {"message": message(document=PDF)}).status_code == 200
     _, sent = bot[-1]
     assert "Транспорт: 2 100 ₸ (2)" in sent["text"]
     buttons = [row[0] for row in sent["reply_markup"].inline_keyboard]
     assert buttons[0].text == "Записать всё: 2"
     assert buttons[1].web_app.url == "https://monty.bekzhan.dev/settings?statement=FILE"
-    assert db.query(Transaction).count() == 0  # nothing before the tap
+    assert db.query(Transaction).count() == 2  # nothing new before the tap
 
     post(client, press_record())
     assert bot[-1][1]["text"] == "✅ Записано: 2, не учтено: 0"
     assert {t.user_id for t in db.query(Transaction).all()} == {1}
     post(client, press_record())
     assert "уже записаны" in bot[-1][1]["text"]
-    assert db.query(Transaction).count() == 2
+    assert db.query(Transaction).count() == 4
 
 
-def test_unclear_operations_are_never_recorded_from_chat(client, db, bot, fake_openai):
-    fake_openai.payload = {}
+def test_refund_is_named_and_blocks_the_one_tap(client, bot, known, monkeypatch):
+    refund = "25.12.26 + 5 000,00 ₸   Покупка      SHOES"
+    monkeypatch.setattr(bank_statement, "parse_pdf", lambda *_: kaspi_statement.parse_text(statement(TAXI, refund)))
+    post(client, {"message": message(document=PDF)})
+    sent = bot[-1][1]
+    assert "25.12 5 000 ₸, SHOES. Возврат" in sent["text"]
+    assert [row[0].text for row in sent["reply_markup"].inline_keyboard] == ["Разобрать: 1"]
+
+
+def test_new_shops_are_never_recorded_from_chat(client, db, bot):
+    # Even with a category guessed by the LLM: a wrong guess would become the rule.
     post(client, {"message": message(document=PDF)})
     [[button]] = bot[-1][1]["reply_markup"].inline_keyboard
-    assert button.text == "Выбрать категории: 2" and button.web_app
+    assert button.text == "Разобрать: 2" and button.web_app
     post(client, press_record())
     assert db.query(Transaction).count() == 0
 
@@ -88,7 +109,7 @@ def test_app_opens_the_file_from_the_chat(client, bot):
     assert client.post("/statements/parse").status_code == 422
 
 
-def test_freshness_follows_the_most_outdated_account(client, db, bot, monkeypatch):
+def test_freshness_follows_the_most_outdated_account(client, db, bot, known, monkeypatch):
     monkeypatch.setattr("app.finance.services.expense_parser.local_today", lambda: date(2026, 12, 27))
     assert client.get("/budgets/current").json()["statements_until"] is None
     post(client, press_record())

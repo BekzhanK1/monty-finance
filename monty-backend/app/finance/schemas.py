@@ -145,6 +145,12 @@ class StatementDraft(StatementItemKey):
     category_id: Optional[int] = None
     skipped: bool = False
     note: Optional[str] = None
+    # Must be seen by a person: undecided, guessed by the LLM, a refund or a possible duplicate.
+    review: bool = False
+    # The person's own name for this counterparty, taken from the last operation they renamed.
+    comment: Optional[str] = None
+    # A transaction typed in by hand that looks like this very operation.
+    duplicate_of: Optional[str] = None
 
 
 class StatementParseResponse(BaseModel):
@@ -159,6 +165,9 @@ class StatementParseResponse(BaseModel):
 class StatementImportItem(StatementItemKey):
     # None = not an expense: remembered, but no transaction is created.
     category_id: Optional[int] = None
+    comment: Optional[str] = Field(default=None, max_length=255)
+    # Set when the operation is not recorded because this transaction already is it.
+    duplicate_of: Optional[str] = Field(default=None, max_length=36)
 
 
 class StatementImportRequest(BaseModel):

@@ -1,34 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import type { StatementItem } from '../../types';
-import { choose, sections, toImport, toRows } from './review';
+import { cardsToReview, decide, sections, splitCard, toImport, toRows } from './review';
 
 const item = (patch: Partial<StatementItem>): StatementItem => ({
   op_date: '2026-12-24', amount: -500000, kind: 'Перевод', details: 'Асем Т.', ordinal: 1,
-  category_id: null, skipped: false, note: null, ...patch,
+  category_id: null, skipped: false, note: null, review: true, comment: null, duplicate_of: null, ...patch,
 });
 
 describe('statement review', () => {
-  it('spreads a first decision to the undecided rows of the same person and direction only', () => {
-    const rows = toRows([
-      item({}), item({ ordinal: 2 }), item({ ordinal: 3, category_id: 7 }),
-      item({ amount: 500000, kind: 'Пополнение' }), item({ details: 'Дана К.' }),
-    ]);
-    const next = choose(rows, rows[0].key, 'skip');
-    expect(next.map(r => r.choice)).toEqual(['skip', 'skip', 7, null, null]);
-    // Changing an already decided row touches that row alone.
-    expect(choose(next, next[1].key, 5).map(r => r.choice)).toEqual(['skip', 5, 7, null, null]);
+  it('makes one card per counterparty and direction, and only for what needs a person', () => {
+    const cards = cardsToReview(toRows([
+      item({}), item({ ordinal: 2 }), item({ details: 'Дана К.' }),
+      item({ amount: 500000 }),
+      item({ ordinal: 3, skipped: true, note: 'Похоже, уже записано вручную', duplicate_of: 't1' }),
+      item({ details: 'SHOP', category_id: 7, review: false }),
+      item({ kind: 'Пополнение', details: 'Пополнение.', amount: 100 }),
+      item({ kind: 'Пополнение', details: 'Пополнение.', amount: 200 }),
+    ]));
+    expect(cards.map(c => c.rows.length)).toEqual([2, 1, 1, 1, 1, 1]);
+    expect(splitCard(cards[0]).map(c => c.rows.length)).toEqual([1, 1]);
   });
 
   it('keeps a row in its section after a decision', () => {
-    const initial = toRows([item({}), item({ ordinal: 2, category_id: 7 }), item({ ordinal: 3, skipped: true })]);
-    const groups = sections(choose(initial, initial[0].key, 5), initial);
-    expect([groups.undecided, groups.suggested, groups.skipped].map(g => g.length)).toEqual([1, 1, 1]);
+    const rows = toRows([item({}), item({ ordinal: 2, category_id: 7, review: false }), item({ ordinal: 3, skipped: true, review: false })]);
+    const groups = sections(decide(rows, [rows[0].key], { choice: 'skip' }));
+    expect([groups.reviewed, groups.known, groups.skipped].map(g => g.length)).toEqual([1, 1, 1]);
   });
 
-  it('sends skipped rows with no category so the server remembers them', () => {
-    const rows = toRows([item({ skipped: true, category_id: 7 }), item({ ordinal: 2, category_id: 7 })]);
+  it('sends the name, and links a duplicate only when it is not counted', () => {
+    const rows = decide(toRows([item({ skipped: true, duplicate_of: 't1' }), item({ ordinal: 2, duplicate_of: 't2' })]),
+      [], {});
+    rows[1] = { ...rows[1], choice: 7, comment: ' аренда ' };
     const statement = { bank: 'kaspi' as const, account: '1234', since: '', covered_until: '', already_imported: 0, items: [] };
-    expect(toImport(statement, rows).items.map(i => i.category_id)).toEqual([null, 7]);
-    expect(toImport(statement, rows).items[0]).not.toHaveProperty('note');
+    const sent = toImport(statement, rows).items;
+    expect(sent.map(i => [i.category_id, i.comment, i.duplicate_of])).toEqual([[null, null, 't1'], [7, 'аренда', null]]);
+    expect(sent[0]).not.toHaveProperty('note');
   });
 });

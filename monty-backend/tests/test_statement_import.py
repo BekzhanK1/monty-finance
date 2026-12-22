@@ -1,6 +1,6 @@
 """Statement import. Every name and number here is made up: never paste rows of a real statement."""
 
-from datetime import date
+from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -51,7 +51,8 @@ def confirm(client):
     def _confirm(parsed: dict, category_id: int | None = 2):
         fields = ("op_date", "amount", "kind", "details", "ordinal")
         items = [
-            {**{f: i[f] for f in fields}, "category_id": None if i["skipped"] else (i["category_id"] or category_id)}
+            {**{f: i[f] for f in fields}, "category_id": None if i["skipped"] else (i["category_id"] or category_id),
+             "comment": i["comment"], "duplicate_of": i["duplicate_of"]}
             for i in parsed["items"]
         ]
         return client.post("/statements/import", json={"bank": "kaspi", "account": parsed["account"], "covered_until": parsed["covered_until"], "items": items})
@@ -216,6 +217,50 @@ def test_correcting_a_shop_once_changes_its_next_suggestion(client, db, upload, 
     confirm(upload(f"24.12.26 {shop}"))
     client.patch(f"/transactions/{db.query(Transaction).one().id}", json={"category_id": 1})
     assert upload(f"24.12.26 {shop}", f"25.12.26 {shop}")["items"][0]["category_id"] == 1
+
+
+def test_what_a_person_must_see(upload, confirm, fake_openai):
+    fake_openai.payload = {"categories": {"0": 2}}
+    rows = [TAXI, "24.12.26 - 5 000,00 ₸   Снятие      Банкомат", "24.12.26 + 700,00 ₸   Покупка      SHOES"]
+    first = upload(*rows)
+    # An LLM guess and a refund need eyes; cash does not.
+    assert [i["review"] for i in first["items"]] == [True, False, True]
+    confirm(first)
+    assert upload(*rows, TAXI.replace("24.12", "25.12"))["items"][0]["review"] is False
+
+
+def test_renaming_once_names_the_shop_next_time(client, db, upload, confirm, fake_openai):
+    shop = "- 500,00 ₸   Покупка      ИП ТЕСТОВ"
+    confirm(upload(f"24.12.26 {shop}"))
+    client.patch(f"/transactions/{db.query(Transaction).one().id}", json={"comment": "шаурма у дома"})
+    again = upload(f"24.12.26 {shop}", f"25.12.26 {shop}")
+    assert (again["items"][0]["comment"], again["items"][0]["details"]) == ("шаурма у дома", "ИП ТЕСТОВ")
+    confirm(again)
+    assert [t.comment for t in db.query(Transaction)] == ["шаурма у дома"] * 2
+
+
+def test_hand_typed_purchase_is_not_counted_twice(client, db, upload, confirm, fake_openai):
+    typed = {"category_id": 2, "amount": 1991, "comment": "такси домой", "transaction_date": "2026-12-20"}
+    assert client.post("/transactions", json=typed).status_code == 201
+    t = db.query(Transaction).one()
+    t.transaction_date = datetime(2026, 12, 24, 18, 30)  # 23:30 in Almaty
+    db.commit()
+    # Two equal rides, one of them typed: only one is a duplicate.
+    parsed = upload(TAXI, TAXI, BUS)
+    assert [i["duplicate_of"] for i in parsed["items"]] == [t.id, None, None]
+    assert "такси домой" in parsed["items"][0]["note"]
+    assert confirm(parsed).json() == {"saved": 2, "skipped": 1}
+    # Remembered as that expense; its comment is not taken for the shop's name.
+    later = upload(TAXI, TAXI, BUS, TAXI.replace("24.12", "25.12"))["items"][0]
+    assert (later["category_id"], later["skipped"], later["comment"], later["duplicate_of"]) == (2, False, None, None)
+
+
+def test_hidden_expense_is_not_revealed_as_a_duplicate(client, upload, db, fake_openai):
+    client.post("/transactions/hidden", json={"category_id": 2, "amount": 1991, "comment": "сюрприз", "transaction_date": "2026-12-20"})
+    t = db.query(Transaction).execution_options(include_hidden=True).one()
+    t.transaction_date = datetime(2026, 12, 24, 7, 0)
+    db.commit()
+    assert upload(TAXI)["items"][0]["duplicate_of"] is None
 
 
 def test_double_submit_saves_once(upload, confirm, db, fake_openai):

@@ -99,6 +99,12 @@ export interface StatementItem {
   category_id: number | null;
   skipped: boolean;
   note: string | null;
+  /** Needs a person's eyes: undecided, guessed by AI, a refund or a possible duplicate. */
+  review: boolean;
+  /** The person's own name for this counterparty. */
+  comment: string | null;
+  /** A hand-typed transaction that looks like this operation. */
+  duplicate_of: string | null;
 }
 
 export interface StatementParseResponse {
@@ -115,7 +121,7 @@ export interface StatementImport {
   account: string;
   covered_until: string;
   /** `category_id: null` means "not an expense": remembered, but not recorded. */
-  items: Omit<StatementItem, 'skipped' | 'note'>[];
+  items: Omit<StatementItem, 'skipped' | 'note' | 'review'>[];
 }
 
 export interface Settings {

@@ -14,6 +14,8 @@ from app.finance.models import Category, StatementAccount, StatementOperation, T
 from app.finance.schemas import StatementDraft, StatementImportRequest, StatementImportResponse, StatementItemKey
 from app.finance.services import expense_parser
 from app.finance.services.bank_statement import Statement, StatementRow
+from app.finance.services.budget_period_service import date_range_to_datetimes
+from app.finance.services.export_service import to_local
 from app.finance.services.siri_logger import SiriLog
 
 PURCHASE = "Покупка"
@@ -76,23 +78,30 @@ def _cancel_refunded(drafts: list[StatementDraft]) -> None:
 
 
 def _apply_history(db: Session, drafts: list[StatementDraft]) -> None:
-    """Repeat the last decision for the same counterparty, including later category corrections."""
+    """Repeat the last decision for the same counterparty, including later corrections of category and name."""
     names = {d.details for d in drafts}
     rows = (
-        db.query(StatementOperation, Transaction.category_id)
+        db.query(StatementOperation, Transaction)
         .outerjoin(Transaction, Transaction.id == StatementOperation.transaction_id)
         .filter(StatementOperation.details.in_(names))
         .order_by(StatementOperation.op_date, StatementOperation.id)
         .all()
     )
     last: dict[tuple, tuple[bool, int | None]] = {}
-    for op, category_id in rows:
+    names_given: dict[str, str] = {}
+    for op, transaction in rows:
+        category_id = transaction.category_id if transaction else None
+        # A hand-typed duplicate has its own comment, which is not a name for the shop.
+        if transaction and transaction.source == TransactionSource.STATEMENT.value:
+            names_given[op.details] = transaction.comment or ""
         # A skipped purchase was a one-off (say, a refund), not a rule for the shop.
         if category_id is not None or (op.skipped and op.kind != PURCHASE):
             last[op.kind, op.amount > 0, op.details] = (op.skipped, category_id)
     for draft in drafts:
         if draft.details.strip(" .") in ("", draft.kind):
             continue  # "Пополнение." names nobody, so the last decision says nothing about this one
+        if (name := names_given.get(draft.details)) and name != draft.details:
+            draft.comment = name
         if found := last.get((draft.kind, draft.amount > 0, draft.details)):
             draft.category_id = found[1]
             if found[0]:
@@ -141,7 +150,9 @@ def _suggest(db: Session, drafts: list[StatementDraft]) -> None:
             continue
         income = draft.amount > 0
         if income and (draft.kind == PURCHASE or "Возврат" in draft.details):
-            _skip(draft, FX_DIFFERENCE if FX_DIFFERENCE in draft.details else REFUND_NOTE)
+            fx = FX_DIFFERENCE in draft.details
+            _skip(draft, FX_DIFFERENCE if fx else REFUND_NOTE)
+            draft.review = not fx
         elif same := by_name.get((draft.details.casefold(), TransactionType.INCOME if income else TransactionType.EXPENSE)):
             draft.category_id = same  # "Зарплата" → «Зарплата»
         elif draft.kind in ASK_LLM and not _PERSON.match(draft.details):
@@ -150,7 +161,31 @@ def _suggest(db: Session, drafts: list[StatementDraft]) -> None:
         expenses = [c for c in categories if c.type == TransactionType.EXPENSE]
         for name, category_id in _ask_llm(list(to_ask), expenses).items():
             for draft in to_ask[name]:
-                draft.category_id = category_id
+                draft.category_id, draft.review = category_id, True
+    for draft in undecided:
+        draft.review = draft.review or not (draft.skipped or draft.category_id)
+
+
+def _mark_duplicates(db: Session, drafts: list[StatementDraft]) -> None:
+    """Same day, amount and direction as something typed in by hand: most likely the same purchase."""
+    candidates = [d for d in drafts if not d.skipped]
+    if not candidates:
+        return
+    start, end = date_range_to_datetimes(min(d.op_date for d in candidates), max(d.op_date for d in candidates))
+    linked = {row.transaction_id for row in db.query(StatementOperation.transaction_id).filter(StatementOperation.transaction_id.isnot(None))}
+    typed: dict[tuple[date, int, bool], list[Transaction]] = defaultdict(list)
+    for t in db.query(Transaction).filter(
+        Transaction.source != TransactionSource.STATEMENT.value,
+        Transaction.transaction_date >= start,
+        Transaction.transaction_date <= end,
+    ):
+        if t.id not in linked:
+            typed[to_local(t.transaction_date).date(), t.amount, t.category.type == TransactionType.INCOME].append(t)
+    for draft in candidates:
+        if same := typed[draft.op_date, _tenge(draft.amount), draft.amount > 0]:
+            found = same.pop()  # one typed transaction explains one operation
+            _skip(draft, f"Похоже, уже записано вручную: {found.comment or found.category.name}")
+            draft.duplicate_of, draft.review = found.id, True
 
 
 def _require_no_gap(db: Session, user: User, statement: Statement) -> None:
@@ -176,6 +211,7 @@ def review(db: Session, user: User, statement: Statement) -> tuple[list[Statemen
         db.commit()
     _cancel_refunded(new)
     _suggest(db, new)
+    _mark_duplicates(db, new)
     return new, len(drafts) - len(new)
 
 
@@ -224,9 +260,13 @@ def save(db: Session, user: User, body: StatementImportRequest) -> StatementImpo
 
 def _add_all(db: Session, user: User, body: StatementImportRequest) -> int:
     categories = {c.id: c for c in db.query(Category).all()}
+    typed_ids = {i.duplicate_of for i in body.items if i.duplicate_of and i.category_id is None}
+    typed = {t.id for t in db.query(Transaction).filter(Transaction.id.in_(typed_ids))} if typed_ids else set()
     saved = 0
     for item in body.items:
         transaction = None
+        # Linked to the hand-typed transaction: remembered as that expense, not as "never count this".
+        duplicate_of = item.duplicate_of if item.category_id is None and item.duplicate_of in typed else None
         if item.category_id is not None:
             category = categories.get(item.category_id)
             if category is None:
@@ -237,7 +277,7 @@ def _add_all(db: Session, user: User, body: StatementImportRequest) -> int:
                 user_id=user.id,
                 category_id=category.id,
                 amount=_tenge(item.amount),
-                comment=item.details,
+                comment=(item.comment or "").strip() or item.details,
                 transaction_date=expense_parser.transaction_datetime(item.op_date),
                 source=TransactionSource.STATEMENT.value,
             )
@@ -247,7 +287,7 @@ def _add_all(db: Session, user: User, body: StatementImportRequest) -> int:
         db.add(StatementOperation(
             user_id=user.id, bank=body.bank, account=body.account,
             op_date=item.op_date, amount=item.amount, kind=item.kind, details=item.details, ordinal=item.ordinal,
-            skipped=transaction is None,
-            transaction_id=transaction.id if transaction else None,
+            skipped=transaction is None and duplicate_of is None,
+            transaction_id=transaction.id if transaction else duplicate_of,
         ))
     return saved

@@ -1,12 +1,20 @@
 import type { StatementImport, StatementItem, StatementParseResponse } from '../../types';
 
-/** A category id, "not an expense", or nothing chosen yet. */
+/** A category id, "do not count", or nothing chosen yet. */
 export type Choice = number | 'skip' | null;
 
 export interface ReviewRow {
   key: string;
   item: StatementItem;
   choice: Choice;
+  /** The person's own name for the shop; empty = the bank's name. */
+  comment: string;
+}
+
+/** One card of the deck: every new operation of one counterparty, so five coffees take one swipe. */
+export interface ReviewCard {
+  id: string;
+  rows: ReviewRow[];
 }
 
 export function toRows(items: StatementItem[]): ReviewRow[] {
@@ -14,31 +22,41 @@ export function toRows(items: StatementItem[]): ReviewRow[] {
     key: [item.op_date, item.amount, item.kind, item.details, item.ordinal].join('|'),
     item,
     choice: item.skipped ? 'skip' : item.category_id,
+    comment: item.comment ?? '',
   }));
 }
 
-/**
- * Sets one row's choice. A first decision also fills the undecided rows of the same counterparty and
- * direction, so ten transfers to one person take one tap; decided rows are never overwritten.
- */
-export function choose(rows: ReviewRow[], key: string, choice: Choice): ReviewRow[] {
-  const target = rows.find(r => r.key === key);
-  if (!target) return rows;
-  const spread = target.choice === null;
-  return rows.map(r => {
-    const same = r.item.details === target.item.details && r.item.kind === target.item.kind
-      && r.item.amount > 0 === target.item.amount > 0;
-    return r.key === key || (spread && same && r.choice === null) ? { ...r, choice } : r;
-  });
+/** Only what a person must see; a possible duplicate is always a card of its own. */
+export function cardsToReview(rows: ReviewRow[]): ReviewCard[] {
+  const cards = new Map<string, ReviewCard>();
+  for (const row of rows.filter(r => r.item.review)) {
+    const { kind, details, amount, note, duplicate_of } = row.item;
+    // "Пополнение." and the like name nobody: such operations have nothing in common.
+    const nameless = ['', kind].includes(details.replace(/[ .]+$/, ''));
+    const id = nameless ? row.key : [kind, details, amount > 0, note, duplicate_of].join('|');
+    const card = cards.get(id);
+    if (card) card.rows.push(row);
+    else cards.set(id, { id, rows: [row] });
+  }
+  return [...cards.values()];
 }
 
-/** Sections are fixed when the file is parsed: a row must not jump away while it is being edited. */
-export function sections(rows: ReviewRow[], initial: ReviewRow[]) {
-  const start = new Map(initial.map(r => [r.key, r.choice]));
+/** For payments to one person that were for different things. */
+export function splitCard(card: ReviewCard): ReviewCard[] {
+  return card.rows.map(row => ({ id: row.key, rows: [row] }));
+}
+
+export function decide(rows: ReviewRow[], keys: string[], decision: { choice?: Choice; comment?: string }): ReviewRow[] {
+  const chosen = new Set(keys);
+  return rows.map(r => (chosen.has(r.key) ? { ...r, ...decision } : r));
+}
+
+/** Sections come from the statement, not from the choice: a row must not jump away while it is edited. */
+export function sections(rows: ReviewRow[]) {
   return {
-    undecided: rows.filter(r => start.get(r.key) === null),
-    suggested: rows.filter(r => typeof start.get(r.key) === 'number'),
-    skipped: rows.filter(r => start.get(r.key) === 'skip'),
+    reviewed: rows.filter(r => r.item.review),
+    known: rows.filter(r => !r.item.review && !r.item.skipped),
+    skipped: rows.filter(r => !r.item.review && r.item.skipped),
   };
 }
 
@@ -47,13 +65,15 @@ export function toImport(statement: StatementParseResponse, rows: ReviewRow[]): 
     bank: statement.bank,
     account: statement.account,
     covered_until: statement.covered_until,
-    items: rows.map(({ item, choice }) => ({
+    items: rows.map(({ item, choice, comment }) => ({
       op_date: item.op_date,
       amount: item.amount,
       kind: item.kind,
       details: item.details,
       ordinal: item.ordinal,
       category_id: typeof choice === 'number' ? choice : null,
+      comment: comment.trim() || null,
+      duplicate_of: choice === 'skip' ? item.duplicate_of : null,
     })),
   };
 }

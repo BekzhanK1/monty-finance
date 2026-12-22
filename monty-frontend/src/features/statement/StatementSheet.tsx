@@ -9,7 +9,8 @@ import { statementsApi } from '../../services/finance';
 import type { Category, StatementBank } from '../../types';
 import { AmountText, pluralRu, useSnackbar } from '../../ui';
 import { invalidateMoneyQueries, useCategories } from '../finance/queries';
-import { choose, sections, toImport, toRows, type Choice, type ReviewRow } from './review';
+import { ReviewDeck } from './ReviewDeck';
+import { cardsToReview, decide, sections, toImport, toRows, type Choice, type ReviewRow } from './review';
 
 const SKIP = 'skip';
 const BANKS: { value: StatementBank; label: string }[] = [
@@ -34,10 +35,11 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
   const snack = useSnackbar();
   const [bank, setBank] = useState<StatementBank>('kaspi');
   const [rows, setRows] = useState<ReviewRow[]>([]);
+  const [deckDone, setDeckDone] = useState(false);
 
   const parse = useMutation({
     mutationFn: statementsApi.parse,
-    onSuccess: data => { setRows(toRows(data.items)); haptic('success'); },
+    onSuccess: data => { setRows(toRows(data.items)); setDeckDone(false); haptic('success'); },
     onError: () => haptic('error'),
   });
   const { mutate: parseSource } = parse;
@@ -45,7 +47,8 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
     if (telegramFileId) parseSource({ telegramFileId });
   }, [telegramFileId, parseSource]);
   const statement = parse.data;
-  const initial = useMemo(() => toRows(statement?.items ?? []), [statement]);
+  const cards = useMemo(() => cardsToReview(toRows(statement?.items ?? [])), [statement]);
+  const inDeck = cards.length > 0 && !deckDone;
 
   const save = useMutation({
     mutationFn: statementsApi.import,
@@ -60,12 +63,12 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
 
   const onChoose = (key: string, choice: Choice) => {
     haptic('selection');
-    setRows(prev => choose(prev, key, choice));
+    setRows(prev => decide(prev, [key], { choice }));
   };
 
   const left = rows.filter(r => r.choice === null).length;
   const recorded = rows.filter(r => typeof r.choice === 'number').length;
-  const groups = sections(rows, initial);
+  const groups = sections(rows);
   const error = parse.isError ? errorMessage(parse.error, 'Не удалось прочитать выписку.')
     : save.isError ? errorMessage(save.error, 'Не удалось сохранить. Попробуйте ещё раз.') : null;
 
@@ -81,7 +84,7 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
 
   return (
     <Drawer opened onClose={onClose} position="bottom" size="auto" radius="lg"
-      title={<Text fw={700} size="lg">{rows.length > 0 ? 'Проверьте операции' : 'Загрузить выписку'}</Text>}
+      title={<Text fw={700} size="lg">{rows.length > 0 ? (inDeck ? 'Что это было?' : 'Проверьте и запишите') : 'Загрузить выписку'}</Text>}
       styles={{
         content: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, maxHeight: '90dvh' },
         body: { paddingBottom: 'calc(16px + var(--monty-safe-bottom))' },
@@ -112,6 +115,9 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
             </Text>
             {picker('Выбрать другой файл')}
           </>
+        ) : inDeck ? (
+          <ReviewDeck cards={cards} rows={rows} categories={categories.data ?? []}
+            onDecide={(keys, decision) => setRows(prev => decide(prev, keys, decision))} onDone={() => setDeckDone(true)} />
         ) : (
           <>
             <Text size="sm" c="dimmed">
@@ -119,10 +125,13 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
               по {day(statement.covered_until)}
             </Text>
             <Stack gap="lg" style={{ overflowY: 'auto', maxHeight: '56dvh' }}>
-              <Rows title="Выберите, что это" rows={groups.undecided} categories={categories.data ?? []} onChoose={onChoose} />
-              <Rows title="Категория подобрана" rows={groups.suggested} categories={categories.data ?? []} onChoose={onChoose} />
-              <Rows title="Не расход" rows={groups.skipped} categories={categories.data ?? []} onChoose={onChoose} />
+              <Rows title="Вы разобрали" rows={groups.reviewed} categories={categories.data ?? []} onChoose={onChoose} />
+              <Rows title="Как в прошлый раз" rows={groups.known} categories={categories.data ?? []} onChoose={onChoose} />
+              <Rows title="Не учитываю" rows={groups.skipped} categories={categories.data ?? []} onChoose={onChoose} />
             </Stack>
+            {cards.length > 0 && (
+              <Button size="xs" variant="subtle" onClick={() => setDeckDone(false)}>Вернуться к карточкам</Button>
+            )}
             <Button size="md" disabled={left > 0} loading={save.isPending}
               onClick={() => save.mutate(toImport(statement, rows))}>
               {left > 0 ? `Осталось выбрать: ${left}`
@@ -157,12 +166,14 @@ function Rows({ title, rows, categories, onChoose }: RowsProps) {
   return (
     <Stack gap={0}>
       <Text size="sm" fw={600} mb={4}>{title} · {rows.length}</Text>
-      {rows.map(({ key, item, choice }) => (
+      {rows.map(({ key, item, choice, comment }) => (
         <Stack key={key} gap={6} py={10} style={{ borderTop: '0.5px solid var(--monty-separator)' }}>
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <Stack gap={0} style={{ minWidth: 0 }}>
-              <Text truncate>{item.details || item.kind}</Text>
-              <Text size="xs" c="dimmed">{[day(item.op_date), item.note ?? item.kind].join(' · ')}</Text>
+              <Text truncate>{comment || item.details || item.kind}</Text>
+              <Text size="xs" c="dimmed">
+                {[day(item.op_date), comment ? item.details : null, item.note ?? item.kind].filter(Boolean).join(' · ')}
+              </Text>
             </Stack>
             <AmountText value={Math.sign(item.amount) * Math.round(Math.abs(item.amount) / 100)}
               tone={item.amount > 0 ? 'income' : 'expense'} sign={item.amount > 0 ? 'always' : 'auto'} fw={600} />

@@ -1,4 +1,4 @@
-"""Statements shared to the bot: PDF in, summary out, saved with one tap when nothing is unclear.
+"""Statements shared to the bot: PDF in, summary out, saved with one tap when nothing is new to Monty.
 
 Nothing is stored between the steps. The PDF stays in the Telegram chat and is fetched again by its
 file id, both for the "record" button and for the review screen in the app.
@@ -83,17 +83,21 @@ def _summary(db: Session, statement: bank_statement.Statement, items: list[State
     categories = {c.id: c for c in db.query(Category).all()}
     grouped: dict[int, list[int]] = defaultdict(list)
     for item in items:
-        if not item.skipped and item.category_id:
+        if not item.review and not item.skipped and item.category_id:
             grouped[item.category_id].append(item.amount)
     lines = [f"{_BANK_TITLES[statement.bank]} …{statement.account}, данные по {statement.covered_until:%d.%m}", ""]
     for category_id, amounts in sorted(grouped.items(), key=lambda pair: sum(pair[1])):
         category = categories[category_id]
         lines.append(f"{category.icon} {category.name}: {_money(sum(amounts))} ({len(amounts)})")
-    if skipped := sum(i.skipped for i in items):
+    if skipped := sum(i.skipped and not i.review for i in items):
         lines.append(f"Не учитываю: {skipped}")
-    if undecided := sum(not i.skipped and not i.category_id for i in items):
-        lines.append(f"Не узнал: {undecided}")
-    return "\n".join(lines)
+    # Not counted unless the person says so: these must not hide inside a number.
+    for item in items:
+        if item.review and item.skipped:
+            lines.append(f"❗ {item.op_date:%d.%m} {_money(item.amount)}, {item.details}. {item.note}")
+    if new := sum(i.review and not i.skipped for i in items):
+        lines.append(f"Вижу впервые: {new}")
+    return "\n".join(lines)[:4000]  # Telegram refuses longer messages
 
 
 def _app_button(text: str, file_id: str) -> InlineKeyboardButton:
@@ -114,9 +118,8 @@ def _answer_document(db: Session, user: User, document: dict) -> tuple[str, Inli
     if not items:
         return (f"{_BANK_TITLES[statement.bank]} …{statement.account}: новых операций нет, "
                 f"данные по {statement.covered_until:%d.%m}."), None
-    undecided = sum(not i.skipped and not i.category_id for i in items)
-    if undecided:
-        buttons = [[_app_button(f"Выбрать категории: {undecided}", document["file_id"])]]
+    if unseen := sum(i.review for i in items):
+        buttons = [[_app_button(f"Разобрать: {unseen}", document["file_id"])]]
     else:
         buttons = [
             [InlineKeyboardButton(f"Записать всё: {len(items)}", callback_data=RECORD)],
@@ -129,16 +132,16 @@ def _record(db: Session, user: User, file_id: str) -> tuple[str, InlineKeyboardM
     statement, items = _read(db, user, file_id)
     if not items:
         return "Эти операции уже записаны.", None
-    if undecided := sum(not i.skipped and not i.category_id for i in items):
+    if unseen := sum(i.review for i in items):
         # Suggestions are computed anew and may differ from the message; never record a guess.
         return "Часть операций нужно проверить.", InlineKeyboardMarkup(
-            [[_app_button(f"Выбрать категории: {undecided}", file_id)]]
+            [[_app_button(f"Разобрать: {unseen}", file_id)]]
         )
     result = statement_import.save(db, user, StatementImportRequest(
         bank=statement.bank, account=statement.account, covered_until=statement.covered_until,
         items=[
             StatementImportItem(
-                **i.model_dump(include=set(StatementImportItem.model_fields) - {"category_id"}),
+                **i.model_dump(include=set(StatementImportItem.model_fields) - {"category_id", "duplicate_of"}),
                 category_id=None if i.skipped else i.category_id,
             ) for i in items
         ],
