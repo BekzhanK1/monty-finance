@@ -126,6 +126,7 @@ def parse_text(text: str) -> Statement:
     if orphan or any(printed.get(kind) != totals[kind] for kind in KINDS):
         raise not_reconciled(TITLE)
     return Statement(
+        bank="freedom",
         account=account.group(1),
         covered_until=_date(period.group(1)),
         rows=[_row(day, sign, amount, kind, details) for day, sign, amount, _, kind, details in raw],

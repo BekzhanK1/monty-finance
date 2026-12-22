@@ -3,17 +3,17 @@
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import DomainError, InvalidInputError, NotFoundError
-from app.finance.models import Category, StatementOperation, Transaction, TransactionSource, TransactionType, User
+from app.finance.models import Category, StatementAccount, StatementOperation, Transaction, TransactionSource, TransactionType, User
 from app.finance.schemas import StatementDraft, StatementImportRequest, StatementImportResponse, StatementItemKey
 from app.finance.services import expense_parser
-from app.finance.services.bank_statement import StatementRow
+from app.finance.services.bank_statement import Statement, StatementRow
 from app.finance.services.siri_logger import SiriLog
 
 PURCHASE = "Покупка"
@@ -153,15 +153,45 @@ def _suggest(db: Session, drafts: list[StatementDraft]) -> None:
                 draft.category_id = category_id
 
 
-def review(db: Session, bank: str, account: str, rows: list[StatementRow]) -> tuple[list[StatementDraft], int]:
+def review(db: Session, user: User, statement: Statement) -> tuple[list[StatementDraft], int]:
     """New operations with suggestions, and how many of the statement's lines are already imported."""
     since = settings.STATEMENT_IMPORT_SINCE
-    drafts = _number([row for row in rows if row.op_date >= since])
-    imported = _imported_keys(db, bank, account, since)
+    drafts = _number([row for row in statement.rows if row.op_date >= since])
+    imported = _imported_keys(db, statement.bank, statement.account, since)
     new = [d for d in drafts if _key(d) not in imported]
+    if not new:
+        # Nothing to confirm, but the data is now known to be complete up to this day.
+        _mark_covered(db, user, statement.bank, statement.account, statement.covered_until)
+        db.commit()
     _cancel_refunded(new)
     _suggest(db, new)
     return new, len(drafts) - len(new)
+
+
+# An account with no uploads for this long is considered abandoned.
+_ACTIVE_DAYS = 30
+
+
+def _mark_covered(db: Session, user: User, bank: str, account: str, until: date) -> None:
+    row = db.query(StatementAccount).filter_by(user_id=user.id, bank=bank, account=account).first()
+    if row is None:
+        db.add(StatementAccount(user_id=user.id, bank=bank, account=account, covered_until=until))
+    elif row.covered_until < until:
+        row.covered_until = until
+
+
+def active_accounts(db: Session, user: User | None = None) -> list[StatementAccount]:
+    query = db.query(StatementAccount).filter(
+        StatementAccount.covered_until >= expense_parser.local_today() - timedelta(days=_ACTIVE_DAYS)
+    )
+    if user:
+        query = query.filter(StatementAccount.user_id == user.id)
+    return query.order_by(StatementAccount.id).all()
+
+
+def covered_until(db: Session) -> date | None:
+    """The day up to which every active account is known: the most outdated one decides."""
+    return min((a.covered_until for a in active_accounts(db)), default=None)
 
 
 def _tenge(tiyn: int) -> int:
@@ -172,6 +202,7 @@ def _tenge(tiyn: int) -> int:
 def save(db: Session, user: User, body: StatementImportRequest) -> StatementImportResponse:
     try:
         saved = _add_all(db, user, body)
+        _mark_covered(db, user, body.bank, body.account, body.covered_until)
         db.commit()
     except IntegrityError as exc:
         # A double tap, or both people uploading the same file: the unique key keeps the first one.

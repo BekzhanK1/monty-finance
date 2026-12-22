@@ -10,6 +10,7 @@ import { computeHomeSummary } from './summary';
 import { montySays } from './montyMood';
 import { MoneyCard } from './components/MoneyCard';
 import { QuickActions } from './components/QuickActions';
+import { StatementFreshness } from '../statement/StatementFreshness';
 import { HelpButton } from '../help/HelpButton';
 
 function greeting(now = new Date()): string {
@@ -68,7 +69,10 @@ export function HomePage() {
             />
           </Box>
         ) : summary ? (
-          <MoneyCard summary={summary} says={says} />
+          <Stack gap={6}>
+            <MoneyCard summary={summary} says={says} />
+            {dashboard?.statements_until && <StatementFreshness until={dashboard.statements_until} />}
+          </Stack>
         ) : (
           <Skeleton h={252} radius={22} />
         )}

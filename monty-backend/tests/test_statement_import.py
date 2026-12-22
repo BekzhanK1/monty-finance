@@ -54,7 +54,7 @@ def confirm(client):
             {**{f: i[f] for f in fields}, "category_id": None if i["skipped"] else (i["category_id"] or category_id)}
             for i in parsed["items"]
         ]
-        return client.post("/statements/import", json={"bank": "kaspi", "account": parsed["account"], "items": items})
+        return client.post("/statements/import", json={"bank": "kaspi", "account": parsed["account"], "covered_until": parsed["covered_until"], "items": items})
     return _confirm
 
 

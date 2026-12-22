@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Drawer, FileButton, Group, Loader, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { IconAlertCircle, IconFileTypePdf } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -27,8 +27,8 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-/** Bank PDF → check the list → save. */
-export function StatementSheet({ onClose }: { onClose: () => void }) {
+/** Bank PDF → check the list → save. With `telegramFileId` the PDF is the one shared to the bot. */
+export function StatementSheet({ onClose, telegramFileId }: { onClose: () => void; telegramFileId?: string }) {
   const queryClient = useQueryClient();
   const categories = useCategories();
   const snack = useSnackbar();
@@ -36,10 +36,14 @@ export function StatementSheet({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<ReviewRow[]>([]);
 
   const parse = useMutation({
-    mutationFn: (file: File) => statementsApi.parse(bank, file),
+    mutationFn: statementsApi.parse,
     onSuccess: data => { setRows(toRows(data.items)); haptic('success'); },
     onError: () => haptic('error'),
   });
+  const { mutate: parseSource } = parse;
+  useEffect(() => {
+    if (telegramFileId) parseSource({ telegramFileId });
+  }, [telegramFileId, parseSource]);
   const statement = parse.data;
   const initial = useMemo(() => toRows(statement?.items ?? []), [statement]);
 
@@ -70,7 +74,7 @@ export function StatementSheet({ onClose }: { onClose: () => void }) {
       onChange={value => { haptic('selection'); parse.reset(); setBank(value as StatementBank); }} />
   );
   const picker = (label: string) => (
-    <FileButton accept="application/pdf,.pdf" onChange={file => { if (file) { save.reset(); parse.mutate(file); } }}>
+    <FileButton accept="application/pdf,.pdf" onChange={file => { if (file) { save.reset(); parse.mutate({ bank, file }); } }}>
       {props => <Button {...props} size="md" leftSection={<IconFileTypePdf size={18} />}>{label}</Button>}
     </FileButton>
   );
@@ -92,6 +96,9 @@ export function StatementSheet({ onClose }: { onClose: () => void }) {
             {bankChoice}
             <Text size="sm" c="dimmed">
               Сохраните выписку по карте в приложении банка: PDF на русском, не скриншот. Загружайте свою выписку сами: операции запишутся на вас. Сам файл Монти не хранит.
+            </Text>
+            <Text size="sm" c="dimmed">
+              Быстрее: в приложении банка нажмите «Поделиться» и отправьте PDF в чат с ботом Монти.
             </Text>
             {picker('Выбрать PDF')}
           </>

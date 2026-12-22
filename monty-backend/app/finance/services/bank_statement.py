@@ -33,6 +33,7 @@ class StatementRow:
 
 @dataclass(frozen=True)
 class Statement:
+    bank: str
     account: str  # last 4 digits: enough to tell accounts apart, useless if leaked
     covered_until: date
     rows: list[StatementRow]
@@ -53,18 +54,21 @@ def not_reconciled(bank: str) -> InvalidInputError:
     )
 
 
-def parse_pdf(bank_id: str, content: bytes) -> Statement:
+def parse_pdf(bank_id: str | None, content: bytes) -> Statement:
+    """`bank_id=None` finds the bank by the text: a file shared to the bot comes without a choice."""
     from app.finance.services import freedom_statement, kaspi_statement
 
     banks = {"kaspi": kaspi_statement.BANK, "freedom": freedom_statement.BANK}
-    bank = banks[bank_id]
     try:
         pages = PdfReader(io.BytesIO(content)).pages
         plain = "\n".join(page.extract_text() for page in pages)
-        if not bank.marker.search(plain):
-            other = next((b.title for b in banks.values() if b.marker.search(plain)), None)
+        found = next((b for b in banks.values() if b.marker.search(plain)), None)
+        bank = banks[bank_id] if bank_id else found
+        if bank is None:
+            raise InvalidInputError("Это не похоже на выписку Kaspi Gold или Freedom. Нужен PDF на русском из приложения банка.")
+        if bank is not found:
             raise InvalidInputError(
-                f"Это выписка {other}, а выбран {bank.title}. Переключите банк и загрузите ещё раз." if other
+                f"Это выписка {found.title}, а выбран {bank.title}. Переключите банк и загрузите ещё раз." if found
                 else f"Это не похоже на выписку {bank.title}. Нужен PDF на русском из приложения банка."
             )
         return bank.parse_text("\n".join(bank.read_page(page) for page in pages))

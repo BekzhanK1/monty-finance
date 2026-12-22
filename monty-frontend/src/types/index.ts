@@ -32,6 +32,8 @@ export interface DashboardResponse {
   period_end?: string;
   /** Spent today (local day) in budgeted BASE/COMFORT categories. */
   spent_today?: number;
+  /** Card spending is known up to this day; null until the first statement. */
+  statements_until?: string | null;
 }
 
 export interface Goal {
@@ -111,6 +113,7 @@ export interface StatementParseResponse {
 export interface StatementImport {
   bank: StatementBank;
   account: string;
+  covered_until: string;
   /** `category_id: null` means "not an expense": remembered, but not recorded. */
   items: Omit<StatementItem, 'skipped' | 'note'>[];
 }

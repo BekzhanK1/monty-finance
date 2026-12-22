@@ -88,6 +88,8 @@ class DashboardResponse(BaseModel):
     period_end: Optional[date] = None
     # Today's (local day) spending in budgeted BASE/COMFORT categories — fixes the daily limit.
     spent_today: int = 0
+    # The oldest end date among recently uploaded statements: later card spending is not known yet.
+    statements_until: Optional[date] = None
 
 
 class CategoryCreate(BaseModel):
@@ -162,6 +164,7 @@ class StatementImportItem(StatementItemKey):
 class StatementImportRequest(BaseModel):
     bank: StatementBank
     account: str = Field(min_length=1, max_length=8)
+    covered_until: date
     items: list[StatementImportItem] = Field(min_length=1, max_length=3000)
 
 

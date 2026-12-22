@@ -1,7 +1,7 @@
 import { Container, Skeleton, Stack } from '@mantine/core';
 import { IconBell, IconDownload, IconFileImport, IconHelpCircle, IconSparkles } from '@tabler/icons-react';
 import { useCallback, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { haptic } from '../../lib/telegram';
 import { EmptyState, ListRow, PageHeader, Section } from '../../ui';
 import { useSecretTap } from '../deferred/secretTap';
@@ -32,7 +32,10 @@ export function SettingsPage() {
   const [field, setField] = useState<SettingKey | null>(null);
   const [category, setCategory] = useState<CategoryDraft | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [importing, setImporting] = useState(false);
+  // `?statement=<file id>`: opened from the bot's message about a shared PDF.
+  const [params, setParams] = useSearchParams();
+  const sharedFile = params.get('statement') ?? undefined;
+  const [importing, setImporting] = useState(sharedFile !== undefined);
   const [claude, setClaude] = useState(false);
   const isError = settings.isError || budgets.isError || categories.isError;
   const rows = categories.data && budgets.data ? withLimits(categories.data, budgets.data) : null;
@@ -80,7 +83,8 @@ export function SettingsPage() {
         <SettingSheet key={field} field={field} initial={settings.data[field] ?? ''} onClose={() => setField(null)} />
       )}
       {exporting && <ExportSheet onClose={() => setExporting(false)} />}
-      {importing && <StatementSheet onClose={() => setImporting(false)} />}
+      {importing && <StatementSheet telegramFileId={sharedFile}
+        onClose={() => { setImporting(false); setParams({}, { replace: true }); }} />}
       {claude && <ClaudeSheet onClose={() => setClaude(false)} />}
       {category && (
         <CategorySheet key={category.id ?? 'new'} initial={category} onClose={() => setCategory(null)} />

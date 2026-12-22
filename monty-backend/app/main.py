@@ -11,6 +11,7 @@ from app.finance.routers import (
     integrations,
     settings,
     statements,
+    telegram,
     transactions,
     voice,
 )
@@ -19,6 +20,7 @@ from app.mcp_server import router as claude_connector
 from app.mcp_server.server import mcp
 from app.core.migrations import run_migrations
 from app.finance.services.scheduler import scheduler, setup_scheduler
+from app.finance.services.telegram_statements import register_webhook
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -30,6 +32,7 @@ async def lifespan(app: FastAPI):
 
     setup_scheduler()
     scheduler.start()
+    await register_webhook()
 
     async with mcp.session_manager.run():
         yield
@@ -64,6 +67,7 @@ app.include_router(analytics.router)
 app.include_router(integrations.router)
 app.include_router(voice.router)
 app.include_router(statements.router)
+app.include_router(telegram.router)
 app.include_router(claude_connector.router)
 
 

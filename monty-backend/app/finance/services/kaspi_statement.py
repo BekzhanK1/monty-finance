@@ -72,6 +72,7 @@ def parse_text(text: str) -> Statement:
     if len(balances) < 2 or balances[-2] + sum(r[1] for r in raw) != balances[-1]:
         raise not_reconciled(TITLE)
     return Statement(
+        bank="kaspi",
         account=account.group(1)[-4:],
         covered_until=_date(period.group(1)),
         rows=[

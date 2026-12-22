@@ -194,11 +194,15 @@ export const voiceApi = {
 };
 
 export const statementsApi = {
-  /** Bank PDF → operations to review. Nothing is saved server-side. */
-  parse: async (bank: StatementBank, file: File) => {
+  /** Bank PDF, picked here or already shared to the bot → operations to review. Nothing is saved server-side. */
+  parse: async (source: { bank: StatementBank; file: File } | { telegramFileId: string }) => {
     const form = new FormData();
-    form.append('bank', bank);
-    form.append('file', file);
+    if ('file' in source) {
+      form.append('bank', source.bank);
+      form.append('file', source.file);
+    } else {
+      form.append('telegram_file_id', source.telegramFileId);
+    }
     const { data } = await api.post<StatementParseResponse>('/statements/parse', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 60_000,

@@ -46,6 +46,7 @@ export function toImport(statement: StatementParseResponse, rows: ReviewRow[]): 
   return {
     bank: statement.bank,
     account: statement.account,
+    covered_until: statement.covered_until,
     items: rows.map(({ item, choice }) => ({
       op_date: item.op_date,
       amount: item.amount,

@@ -122,6 +122,19 @@ class StatementOperation(Base):
     transaction_id = Column(String(36), ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True)
 
 
+class StatementAccount(Base):
+    """How far a person's bank account is covered by uploaded statements."""
+
+    __tablename__ = "statement_accounts"
+    __table_args__ = (UniqueConstraint("user_id", "bank", "account", name="uq_statement_account"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    bank = Column(String(16), nullable=False)
+    account = Column(String(8), nullable=False)
+    covered_until = Column(Date, nullable=False)
+
+
 # Execution option that lets a statement see hidden transactions.
 INCLUDE_HIDDEN = "include_hidden"
 

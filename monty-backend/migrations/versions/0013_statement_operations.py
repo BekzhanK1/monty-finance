@@ -4,7 +4,7 @@ Revision ID: 0013
 Revises: 0012
 Create Date: 2026-12-22
 
-See StatementOperation in app/finance/models.py.
+See StatementOperation and StatementAccount in app/finance/models.py.
 """
 from typing import Sequence, Union
 
@@ -36,7 +36,18 @@ def upgrade() -> None:
     )
     op.create_index('ix_statement_operations_details', 'statement_operations', ['details'])
 
+    op.create_table(
+        'statement_accounts',
+        sa.Column('id', sa.Integer(), primary_key=True),
+        sa.Column('user_id', sa.Integer(), sa.ForeignKey('users.id'), nullable=False),
+        sa.Column('bank', sa.String(16), nullable=False),
+        sa.Column('account', sa.String(8), nullable=False),
+        sa.Column('covered_until', sa.Date(), nullable=False),
+        sa.UniqueConstraint('user_id', 'bank', 'account', name='uq_statement_account'),
+    )
+
 
 def downgrade() -> None:
+    op.drop_table('statement_accounts')
     op.drop_index('ix_statement_operations_details', table_name='statement_operations')
     op.drop_table('statement_operations')

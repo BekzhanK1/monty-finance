@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     # Public base URL of this API: the OAuth issuer and the MCP endpoint (`{PUBLIC_API_URL}/mcp`) hang off it.
     PUBLIC_API_URL: str = "https://api.monty.bekzhan.dev"
+    # The Mini App itself: buttons in bot messages open it.
+    PUBLIC_APP_URL: str = "https://monty.bekzhan.dev"
     # Only these hosts (plus loopback, for Claude Code) may receive OAuth codes: a stranger's app can't
     # talk someone into typing their link code into it.
     MCP_REDIRECT_HOSTS: str = "claude.ai,claude.com"

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Box, Button, Stack, Text, Title } from '@mantine/core';
 import { Monty } from '../brand/monty';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { LoadingScreen } from '../components/LoadingScreen';
 
@@ -9,13 +9,15 @@ const DEV_BYPASS_AUTH = import.meta.env.VITE_DEV_BYPASS_AUTH === 'true';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  // A button in the bot opens a specific screen: come back to it after signing in.
+  const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
   const { login, isLoading, isReady, error, isAuthenticated } = useAuth();
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/', { replace: true });
+      navigate(from, { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, from]);
 
   if (!isReady) {
     return <LoadingScreen />;
