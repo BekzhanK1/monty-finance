@@ -153,8 +153,19 @@ def _suggest(db: Session, drafts: list[StatementDraft]) -> None:
                 draft.category_id = category_id
 
 
+def _require_no_gap(db: Session, user: User, statement: Statement) -> None:
+    """The last covered day must be in the new statement: that file was made before the day was over."""
+    row = db.query(StatementAccount).filter_by(user_id=user.id, bank=statement.bank, account=statement.account).first()
+    if row and statement.covered_from > row.covered_until:
+        raise InvalidInputError(
+            f"Выписка начинается с {statement.covered_from:%d.%m}, а прошлая была по {row.covered_until:%d.%m}: "
+            f"часть трат потеряется. Возьмите период с {row.covered_until:%d.%m} или раньше, повторы я уберу сам."
+        )
+
+
 def review(db: Session, user: User, statement: Statement) -> tuple[list[StatementDraft], int]:
     """New operations with suggestions, and how many of the statement's lines are already imported."""
+    _require_no_gap(db, user, statement)
     since = settings.STATEMENT_IMPORT_SINCE
     drafts = _number([row for row in statement.rows if row.op_date >= since])
     imported = _imported_keys(db, statement.bank, statement.account, since)

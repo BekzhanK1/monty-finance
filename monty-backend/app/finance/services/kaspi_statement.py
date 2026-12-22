@@ -25,7 +25,7 @@ _AMOUNT = r"([+-]) ([\d \u00a0]+,\d\d) ₸"
 _ROW = re.compile(rf"^(\d\d\.\d\d\.\d\d) {_AMOUNT}\s+(\S.*?)(?:\s{{2,}}(.*))?$")
 _BALANCE = re.compile(rf"^\s*Доступно на \d\d\.\d\d\.\d\d {_AMOUNT}")
 _ACCOUNT = re.compile(r"Номер счета:\s*(KZ\w+)")
-_PERIOD = re.compile(r"Kaspi Gold за период с \d\d\.\d\d\.\d\d по (\d\d\.\d\d\.\d\d)")
+_PERIOD = re.compile(r"Kaspi Gold за период с (\d\d\.\d\d\.\d\d) по (\d\d\.\d\d\.\d\d)")
 _TABLE_HEADER = re.compile(r"^\s*Дата\s+Сумма\s+Операция")
 # A long merchant name wraps to an indented line; the operation column wraps without the indent.
 _DETAILS_WRAP = re.compile(r"^\s{3,}(\S.*)$")
@@ -74,7 +74,8 @@ def parse_text(text: str) -> Statement:
     return Statement(
         bank="kaspi",
         account=account.group(1)[-4:],
-        covered_until=_date(period.group(1)),
+        covered_from=_date(period.group(1)),
+        covered_until=_date(period.group(2)),
         rows=[
             StatementRow(*r, skip_note=None if r[3].startswith(_LOAN_PAYMENT) else _SKIP_NOTES.get(r[2])) for r in raw
         ],

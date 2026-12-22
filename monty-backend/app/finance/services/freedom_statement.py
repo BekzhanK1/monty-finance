@@ -27,7 +27,7 @@ _KIND = "|".join(re.escape(kind) for kind in KINDS)  # longer names first: "Пл
 _HEAD = r"\d\d\.\d\d\.\d{4} [+-]?[\d,]+\.\d\d \S+ [A-Z]{3} "
 _ROW = re.compile(rf"(\d\d\.\d\d\.\d{{4}}) ([+-])([\d,]+\.\d\d) \S+ ([A-Z]{{3}}) ({_KIND})(?= |$)")
 _TOTAL = re.compile(rf"^\s*({_KIND})\s+[+-]?([\d,]+\.\d\d)\s*₸", re.M)
-_PERIOD = re.compile(r"за период с \d\d\.\d\d\.\d{4} по (\d\d\.\d\d\.\d{4})")
+_PERIOD = re.compile(r"за период с (\d\d\.\d\d\.\d{4}) по (\d\d\.\d\d\.\d{4})")
 _ACCOUNT = re.compile(r"KZ\w+(\d{4})KZT\b")
 _TABLE_HEADER = re.compile(r"Дата\s+Сумма\s+Валюта\s+Операция\s+Детали")
 _LEGEND = re.compile(r"Сумма в обработке\. Банк ожидает подтверждения от платежной системы")
@@ -128,7 +128,8 @@ def parse_text(text: str) -> Statement:
     return Statement(
         bank="freedom",
         account=account.group(1),
-        covered_until=_date(period.group(1)),
+        covered_from=_date(period.group(1)),
+        covered_until=_date(period.group(2)),
         rows=[_row(day, sign, amount, kind, details) for day, sign, amount, _, kind, details in raw],
     )
 

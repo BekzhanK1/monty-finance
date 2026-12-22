@@ -35,6 +35,7 @@ class StatementRow:
 class Statement:
     bank: str
     account: str  # last 4 digits: enough to tell accounts apart, useless if leaked
+    covered_from: date
     covered_until: date
     rows: list[StatementRow]
 

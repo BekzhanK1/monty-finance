@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.core.errors import InvalidInputError
-from app.finance.models import Category, CategoryGroup, StatementOperation, Transaction, TransactionType
+from app.finance.models import Category, CategoryGroup, StatementAccount, StatementOperation, Transaction, TransactionType
 from app.finance.services import bank_statement, freedom_statement, kaspi_statement
 
 BUS = "24.12.26 - 110,00 ₸   Покупка      Автобус"
@@ -193,6 +193,29 @@ def test_equal_operations_survive_overlapping_statements(upload, confirm, db, fa
     assert confirm(second).status_code == 201
     assert db.query(Transaction).count() == 3
     assert upload(BUS, BUS, BUS)["items"] == []
+
+
+def test_days_missing_between_statements_are_refused(client, db, upload, confirm, fake_openai):
+    parsed = upload(TAXI)  # covers 20.12–25.12
+    confirm(parsed)
+    account = db.query(StatementAccount).one()
+    assert account.covered_until == date(2026, 12, 25)
+    # Starting on the last covered day is fine; a day later would lose that day's evening.
+    account.covered_until = date(2026, 12, 20)
+    db.commit()
+    assert upload(TAXI)["items"] == []
+    account.covered_until = date(2026, 12, 19)
+    db.commit()
+    res = client.post("/statements/parse", data={"bank": "kaspi"}, files={"file": ("s.pdf", b"%PDF", "application/pdf")})
+    assert res.status_code == 422
+    assert "Возьмите период с 19.12" in res.json()["detail"]
+
+
+def test_correcting_a_shop_once_changes_its_next_suggestion(client, db, upload, confirm, fake_openai):
+    shop = "- 500,00 ₸   Покупка      ИП ТЕСТОВ"
+    confirm(upload(f"24.12.26 {shop}"))
+    client.patch(f"/transactions/{db.query(Transaction).one().id}", json={"category_id": 1})
+    assert upload(f"24.12.26 {shop}", f"25.12.26 {shop}")["items"][0]["category_id"] == 1
 
 
 def test_double_submit_saves_once(upload, confirm, db, fake_openai):
