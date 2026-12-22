@@ -129,3 +129,19 @@ def test_reminder_goes_only_to_the_person_who_is_behind(db, bot):
     [(method, sent)] = bot
     assert (method, sent["chat_id"]) == ("send_message", 222)
     assert "Freedom …0002" in sent["text"] and "Kaspi" not in sent["text"]
+
+
+def test_account_moves_to_whoever_uploaded_last(client, db, bot, known):
+    post(client, press_record(sender=111))
+    db.expire_all()
+    account = db.query(StatementAccount).one()
+    assert account.user_id == 1
+    # The other person covered more days; then the owner sends the same, older file from their own chat.
+    account.covered_until = date(2026, 12, 26)
+    db.add(StatementAccount(user_id=2, bank=account.bank, account=account.account, covered_until=date(2026, 12, 24)))
+    db.commit()
+    post(client, {"message": message(sender=222, document=PDF)})
+    assert "новых операций нет" in bot[-1][1]["text"]
+    db.expire_all()
+    account = db.query(StatementAccount).one()
+    assert (account.user_id, account.covered_until) == (2, date(2026, 12, 26))

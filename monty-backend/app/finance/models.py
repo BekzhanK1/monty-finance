@@ -123,7 +123,7 @@ class StatementOperation(Base):
 
 
 class StatementAccount(Base):
-    """How far a person's bank account is covered by uploaded statements."""
+    """How far a bank account is covered by statements, and who uploaded the last one (they get the reminders)."""
 
     __tablename__ = "statement_accounts"
     __table_args__ = (UniqueConstraint("user_id", "bank", "account", name="uq_statement_account"),)
