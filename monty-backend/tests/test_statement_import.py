@@ -149,6 +149,14 @@ def test_freedom_joins_a_row_split_between_pages():
     ]
 
 
+def test_freedom_account_number_without_currency_inside():
+    page = "24.12.2026 -500.00 ₸ KZT Покупка SHOP ASTANA KZ\n"
+    text = freedom(page, Покупка="-500.00")
+    plain = text.replace("KZ00000A000001234USD", "KZ000000000000001234").replace("KZ00000A000005678KZT", "KZ000000000000005678")
+    assert plain != text
+    assert freedom_statement.parse_text(plain).account == freedom_statement.parse_text(text).account == "5678"
+
+
 def test_freedom_details_continued_on_the_next_page():
     parsed = freedom_statement.parse_text(freedom(
         "24.12.2026 -10.00 ₸ KZT Покупка LONG SHOP\n",
