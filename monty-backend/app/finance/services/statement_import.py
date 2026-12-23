@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import DomainError, InvalidInputError, NotFoundError
-from app.finance.models import Category, StatementAccount, StatementOperation, Transaction, TransactionSource, TransactionType, User
+from app.finance.models import Category, PendingStatement, StatementAccount, StatementOperation, Transaction, TransactionSource, TransactionType, User
 from app.finance.schemas import StatementDraft, StatementImportRequest, StatementImportResponse, StatementItemKey
 from app.finance.services import expense_parser
 from app.finance.services.bank_statement import Statement, StatementRow
@@ -22,9 +22,16 @@ PURCHASE = "Покупка"
 # Kinds whose details name a shop or a service; the rest name people. "Разное" is a fee in Kaspi.
 ASK_LLM = (PURCHASE, "Платеж", "Разное")
 REFUND_NOTE = "Возврат: если покупка уже записана, исправьте её"
+SKIPPED_BEFORE = "В прошлый раз не учитывали"
 FX_DIFFERENCE = "Курсовая разница"
 # "Айгерім Б.": a person paid by QR. Their name is not sent to the LLM.
 _PERSON = re.compile(r"^\S+ \w\.$")
+
+
+def _is_person(draft: StatementDraft) -> bool:
+    """Money to or from a person. A purchase is not one: a seller paid by QR sells the same thing every time."""
+    return draft.kind != PURCHASE and _PERSON.match(draft.details) is not None
+
 
 Key = tuple[date, int, str, str, int]
 
@@ -100,12 +107,14 @@ def _apply_history(db: Session, drafts: list[StatementDraft]) -> None:
     for draft in drafts:
         if draft.details.strip(" .") in ("", draft.kind):
             continue  # "Пополнение." names nobody, so the last decision says nothing about this one
-        if (name := names_given.get(draft.details)) and name != draft.details:
+        # A shop means one thing, a person may be paid for anything: the last decision is only a suggestion.
+        person = _is_person(draft)
+        if not person and (name := names_given.get(draft.details)) and name != draft.details:
             draft.comment = name
         if found := last.get((draft.kind, draft.amount > 0, draft.details)):
-            draft.category_id = found[1]
+            draft.category_id, draft.review = found[1], person
             if found[0]:
-                _skip(draft, "Как в прошлый раз")
+                _skip(draft, SKIPPED_BEFORE)
 
 
 def _ask_llm(merchants: list[str], categories: list[Category]) -> dict[str, int]:
@@ -235,6 +244,29 @@ def _mark_covered(db: Session, user: User, bank: str, account: str, until: date)
         rows[0].user_id, rows[0].covered_until = user.id, until
     else:
         db.add(StatementAccount(user_id=user.id, bank=bank, account=account, covered_until=until))
+    db.query(PendingStatement).filter_by(bank=bank, account=account).filter(PendingStatement.covered_until <= until).delete()
+
+
+def remember_pending(db: Session, user: User, statement: Statement, telegram_file_id: str) -> None:
+    """One waiting file per account: a newer statement holds everything the older one did."""
+    waiting = db.query(PendingStatement).filter_by(bank=statement.bank, account=statement.account)
+    if waiting.filter(PendingStatement.covered_until > statement.covered_until).first():
+        return
+    waiting.delete()
+    db.add(PendingStatement(
+        user_id=user.id, bank=statement.bank, account=statement.account,
+        covered_until=statement.covered_until, telegram_file_id=telegram_file_id,
+    ))
+    db.commit()
+
+
+def pending(db: Session, user: User) -> list[PendingStatement]:
+    return db.query(PendingStatement).filter_by(user_id=user.id).order_by(PendingStatement.id).all()
+
+
+def forget_pending(db: Session, user: User, telegram_file_id: str) -> None:
+    db.query(PendingStatement).filter_by(user_id=user.id, telegram_file_id=telegram_file_id).delete()
+    db.commit()
 
 
 def active_accounts(db: Session, user: User | None = None) -> list[StatementAccount]:

@@ -28,7 +28,8 @@ _HEAD = r"\d\d\.\d\d\.\d{4} [+-]?[\d,]+\.\d\d \S+ [A-Z]{3} "
 _ROW = re.compile(rf"(\d\d\.\d\d\.\d{{4}}) ([+-])([\d,]+\.\d\d) \S+ ([A-Z]{{3}}) ({_KIND})(?= |$)")
 _TOTAL = re.compile(rf"^\s*({_KIND})\s+[+-]?([\d,]+\.\d\d)\s*₸", re.M)
 _PERIOD = re.compile(r"за период с (\d\d\.\d\d\.\d{4}) по (\d\d\.\d\d\.\d{4})")
-_ACCOUNT = re.compile(r"KZ\w+(\d{4})KZT\b")
+# The tenge line of the balance table. Some cards print the currency inside the account number too, some do not.
+_ACCOUNT = re.compile(r"\bKZ[0-9A-Z]{10,}?(\d{4})(?:KZT)?\s+KZT\b")
 _TABLE_HEADER = re.compile(r"Дата\s+Сумма\s+Валюта\s+Операция\s+Детали")
 _LEGEND = re.compile(r"Сумма в обработке\. Банк ожидает подтверждения от платежной системы")
 

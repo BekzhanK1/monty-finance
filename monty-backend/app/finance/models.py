@@ -135,6 +135,22 @@ class StatementAccount(Base):
     covered_until = Column(Date, nullable=False)
 
 
+class PendingStatement(Base):
+    """A PDF shared to the bot and not recorded yet: the app opens it by itself until it is dealt with.
+
+    Only a reference: the file stays in Telegram and is read again by its id, no operations are kept.
+    """
+
+    __tablename__ = "pending_statements"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    bank = Column(String(16), nullable=False)
+    account = Column(String(8), nullable=False)
+    covered_until = Column(Date, nullable=False)
+    telegram_file_id = Column(String(255), nullable=False)
+
+
 # Execution option that lets a statement see hidden transactions.
 INCLUDE_HIDDEN = "include_hidden"
 

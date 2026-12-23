@@ -7,7 +7,7 @@ import type {
   NotificationId,
   NotificationSettings,
   Settings,
-  StatementBank,
+  PendingStatement, StatementBank,
   StatementImport,
   StatementParseResponse,
   Transaction,
@@ -208,6 +208,13 @@ export const statementsApi = {
       timeout: 60_000,
     });
     return data;
+  },
+  pending: async () => {
+    const { data } = await api.get<PendingStatement[]>('/statements/pending');
+    return data;
+  },
+  forgetPending: async (telegramFileId: string) => {
+    await api.delete('/statements/pending', { params: { telegram_file_id: telegramFileId } });
   },
   import: async (payload: StatementImport) => {
     const { data } = await api.post<{ saved: number; skipped: number }>('/statements/import', payload, { timeout: 60_000 });

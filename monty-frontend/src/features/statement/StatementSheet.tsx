@@ -8,9 +8,10 @@ import { haptic } from '../../lib/telegram';
 import { statementsApi } from '../../services/finance';
 import type { Category, StatementBank } from '../../types';
 import { AmountText, pluralRu, useSnackbar } from '../../ui';
-import { invalidateMoneyQueries, useCategories } from '../finance/queries';
+import { financeKeys, invalidateMoneyQueries, useCategories } from '../finance/queries';
 import { ReviewDeck } from './ReviewDeck';
-import { cardsToReview, decide, sections, toImport, toRows, type Choice, type ReviewRow } from './review';
+import { clearDraft, loadDraft, markOpened, saveDraft } from './draft';
+import { applyDraft, cardsToReview, decide, resumeCards, sections, toImport, toRows, type Choice, type ReviewCard, type ReviewRow } from './review';
 
 const SKIP = 'skip';
 const BANKS: { value: StatementBank; label: string }[] = [
@@ -35,19 +36,32 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
   const snack = useSnackbar();
   const [bank, setBank] = useState<StatementBank>('kaspi');
   const [rows, setRows] = useState<ReviewRow[]>([]);
+  const [deck, setDeck] = useState<{ cards: ReviewCard[]; start: number }>({ cards: [], start: 0 });
   const [deckDone, setDeckDone] = useState(false);
+  const refreshPending = () => queryClient.invalidateQueries({ queryKey: financeKeys.pendingStatements() });
 
   const parse = useMutation({
     mutationFn: statementsApi.parse,
-    onSuccess: data => { setRows(toRows(data.items)); setDeckDone(false); haptic('success'); },
+    onSuccess: data => {
+      const fresh = toRows(data.items);
+      const draft = telegramFileId ? loadDraft(telegramFileId) : {};
+      const resumed = resumeCards(cardsToReview(fresh), draft);
+      setRows(applyDraft(fresh, draft));
+      setDeck({ cards: resumed.cards, start: Math.max(0, resumed.start) });
+      setDeckDone(resumed.start === -1);
+      haptic('success');
+      if (data.items.length === 0) void refreshPending();
+    },
     onError: () => haptic('error'),
   });
   const { mutate: parseSource } = parse;
   useEffect(() => {
-    if (telegramFileId) parseSource({ telegramFileId });
+    if (!telegramFileId) return;
+    markOpened(telegramFileId);
+    parseSource({ telegramFileId });
   }, [telegramFileId, parseSource]);
   const statement = parse.data;
-  const cards = useMemo(() => cardsToReview(toRows(statement?.items ?? [])), [statement]);
+  const { cards } = deck;
   const inDeck = cards.length > 0 && !deckDone;
 
   const save = useMutation({
@@ -55,15 +69,29 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
     onSuccess: async result => {
       haptic('success');
       snack(`Записано: ${result.saved}, не учтено: ${result.skipped}`);
+      if (telegramFileId) clearDraft();
       onClose();
-      await invalidateMoneyQueries(queryClient);
+      await Promise.all([refreshPending(), invalidateMoneyQueries(queryClient)]);
     },
-    onError: () => haptic('error'),
+    onError: error => {
+      haptic('error');
+      // Refused by the server (say, a deleted category): saved choices would be refused again.
+      if (axios.isAxiosError(error) && error.response) clearDraft();
+    },
   });
 
+  const forget = useMutation({
+    mutationFn: statementsApi.forgetPending,
+    onSuccess: async () => { clearDraft(); onClose(); await refreshPending(); },
+  });
+
+  const apply = (keys: string[], decision: { choice?: Choice; comment?: string }) => {
+    setRows(prev => decide(prev, keys, decision));
+    if (telegramFileId) saveDraft(telegramFileId, keys, decision);
+  };
   const onChoose = (key: string, choice: Choice) => {
     haptic('selection');
-    setRows(prev => decide(prev, [key], { choice }));
+    apply([key], { choice });
   };
 
   const left = rows.filter(r => r.choice === null).length;
@@ -104,6 +132,11 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
               Быстрее: в приложении банка нажмите «Поделиться» и отправьте PDF в чат с ботом Монти.
             </Text>
             {picker('Выбрать PDF')}
+            {telegramFileId && parse.isError && (
+              <Button variant="subtle" color="gray" loading={forget.isPending} onClick={() => forget.mutate(telegramFileId)}>
+                Больше не открывать этот файл
+              </Button>
+            )}
           </>
         ) : rows.length === 0 ? (
           <>
@@ -117,7 +150,7 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
           </>
         ) : inDeck ? (
           <ReviewDeck cards={cards} rows={rows} categories={categories.data ?? []}
-            onDecide={(keys, decision) => setRows(prev => decide(prev, keys, decision))} onDone={() => setDeckDone(true)} />
+            start={deck.start} onDecide={apply} onDone={() => setDeckDone(true)} />
         ) : (
           <>
             <Text size="sm" c="dimmed">
@@ -130,7 +163,7 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
               <Rows title="Не учитываю" rows={groups.skipped} categories={categories.data ?? []} onChoose={onChoose} />
             </Stack>
             {cards.length > 0 && (
-              <Button size="xs" variant="subtle" onClick={() => setDeckDone(false)}>Вернуться к карточкам</Button>
+              <Button size="xs" variant="subtle" onClick={() => { setDeck({ cards, start: 0 }); setDeckDone(false); }}>Вернуться к карточкам</Button>
             )}
             <Button size="md" disabled={left > 0} loading={save.isPending}
               onClick={() => save.mutate(toImport(statement, rows))}>

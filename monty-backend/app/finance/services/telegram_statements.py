@@ -1,7 +1,7 @@
 """Statements shared to the bot: PDF in, summary out, saved with one tap when nothing is new to Monty.
 
-Nothing is stored between the steps. The PDF stays in the Telegram chat and is fetched again by its
-file id, both for the "record" button and for the review screen in the app.
+Only the Telegram file id is kept between the steps (PendingStatement), so the app can open what is
+still waiting. The PDF stays in the chat and is fetched again by that id.
 """
 
 import asyncio
@@ -79,6 +79,11 @@ def _money(tiyn: int) -> str:
     return f"{abs(tiyn) // 100:,} ₸".replace(",", " ")
 
 
+def _is_warning(item: StatementDraft) -> bool:
+    """A refund or a possible duplicate, as opposed to a person Monty simply asks about every time."""
+    return item.review and item.skipped and item.note != statement_import.SKIPPED_BEFORE
+
+
 def _summary(db: Session, statement: bank_statement.Statement, items: list[StatementDraft]) -> str:
     categories = {c.id: c for c in db.query(Category).all()}
     grouped: dict[int, list[int]] = defaultdict(list)
@@ -93,10 +98,10 @@ def _summary(db: Session, statement: bank_statement.Statement, items: list[State
         lines.append(f"Не учитываю: {skipped}")
     # Not counted unless the person says so: these must not hide inside a number.
     for item in items:
-        if item.review and item.skipped:
+        if _is_warning(item):
             lines.append(f"❗ {item.op_date:%d.%m} {_money(item.amount)}, {item.details}. {item.note}")
-    if new := sum(i.review and not i.skipped for i in items):
-        lines.append(f"Вижу впервые: {new}")
+    if undecided := sum(i.review and not _is_warning(i) for i in items):
+        lines.append(f"Ждут вашего решения: {undecided}")
     return "\n".join(lines)[:4000]  # Telegram refuses longer messages
 
 
@@ -118,6 +123,7 @@ def _answer_document(db: Session, user: User, document: dict) -> tuple[str, Inli
     if not items:
         return (f"{_BANK_TITLES[statement.bank]} …{statement.account}: новых операций нет, "
                 f"данные по {statement.covered_until:%d.%m}."), None
+    statement_import.remember_pending(db, user, statement, document["file_id"])
     if unseen := sum(i.review for i in items):
         buttons = [[_app_button(f"Разобрать: {unseen}", document["file_id"])]]
     else:
@@ -203,7 +209,12 @@ def send_reminders() -> None:
             ]
             if not stale:
                 continue
-            lines = [f"• {_BANK_TITLES[a.bank]} …{a.account}: данные по {a.covered_until:%d.%m}" for a in stale]
+            waiting = {(p.bank, p.account) for p in statement_import.pending(db, user)}
+            lines = [
+                f"• {_BANK_TITLES[a.bank]} …{a.account}: "
+                + ("выписка ждёт разбора в Monty" if (a.bank, a.account) in waiting else f"данные по {a.covered_until:%d.%m}")
+                for a in stale
+            ]
             text = "\n".join(["Пора обновить выписки:", *lines, "", "В приложении банка «Поделиться» → этот чат."])
             try:
                 _call("send_message", chat_id=user.telegram_id, text=text)

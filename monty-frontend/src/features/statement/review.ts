@@ -51,6 +51,20 @@ export function decide(rows: ReviewRow[], keys: string[], decision: { choice?: C
   return rows.map(r => (chosen.has(r.key) ? { ...r, ...decision } : r));
 }
 
+/** Unfinished review of one shared file: row key → what was decided. */
+export type Draft = Record<string, { choice?: Choice; comment?: string }>;
+
+export function applyDraft(rows: ReviewRow[], draft: Draft): ReviewRow[] {
+  return rows.map(r => (Object.hasOwn(draft, r.key) ? { ...r, ...draft[r.key] } : r));
+}
+
+/** Where to continue: a card split and left half-way comes back split. -1 = everything is decided. */
+export function resumeCards(cards: ReviewCard[], draft: Draft): { cards: ReviewCard[]; start: number } {
+  const done = (r: ReviewRow) => Object.hasOwn(draft, r.key);
+  const deck = cards.flatMap(card => (card.rows.some(done) && !card.rows.every(done) ? splitCard(card) : [card]));
+  return { cards: deck, start: deck.findIndex(card => !card.rows.every(done)) };
+}
+
 /** Sections come from the statement, not from the choice: a row must not jump away while it is edited. */
 export function sections(rows: ReviewRow[]) {
   return {

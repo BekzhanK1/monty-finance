@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.core.config import settings
-from app.finance.models import StatementAccount, StatementOperation, Transaction
+from app.finance.models import PendingStatement, StatementAccount, StatementOperation, Transaction
 from app.finance.services import bank_statement, kaspi_statement, telegram_statements
 from app.finance.services.expense_parser import local_today
 from tests.test_statement_import import BUS, TAXI, statement
@@ -145,3 +145,47 @@ def test_account_moves_to_whoever_uploaded_last(client, db, bot, known):
     db.expire_all()
     account = db.query(StatementAccount).one()
     assert (account.user_id, account.covered_until) == (2, date(2026, 12, 26))
+
+
+def waiting(client) -> list[str]:
+    return [p["telegram_file_id"] for p in client.get("/statements/pending").json()]
+
+
+def test_shared_file_waits_in_the_app_until_recorded(client, db, bot, known):
+    post(client, {"message": message(document=PDF)})
+    post(client, {"message": message(document=PDF | {"file_id": "SAME-DAY"})})
+    assert waiting(client) == ["SAME-DAY"]  # one per account
+    assert client.get("/statements/pending").json()[0]["covered_until"] == "2026-12-25"
+    post(client, press_record())
+    assert waiting(client) == []
+    post(client, {"message": message(document=PDF)})  # nothing new in it
+    assert waiting(client) == []
+
+
+def test_waiting_file_belongs_to_whoever_shared_it(client, db, bot):
+    post(client, {"message": message(sender=222, document=PDF)})
+    assert waiting(client) == []  # the client is user 1
+    client.delete("/statements/pending", params={"telegram_file_id": "FILE"})
+    db.expire_all()
+    assert db.query(PendingStatement).one().user_id == 2
+
+
+def test_older_file_does_not_replace_a_newer_one_and_can_be_dropped(client, db, bot):
+    db.add(PendingStatement(user_id=1, bank="kaspi", account="1234", covered_until=date(2026, 12, 30), telegram_file_id="NEW"))
+    db.commit()
+    account = kaspi_statement.parse_text(statement(TAXI, BUS)).account
+    db.query(PendingStatement).update({"account": account})
+    db.commit()
+    post(client, {"message": message(document=PDF)})
+    assert waiting(client) == ["NEW"]
+    assert client.delete("/statements/pending", params={"telegram_file_id": "NEW"}).status_code == 204
+    assert waiting(client) == []
+
+
+def test_reminder_says_when_the_file_is_already_here(db, bot):
+    old = local_today() - timedelta(days=5)
+    db.add(StatementAccount(user_id=1, bank="kaspi", account="0001", covered_until=old))
+    db.add(PendingStatement(user_id=1, bank="kaspi", account="0001", covered_until=local_today(), telegram_file_id="F"))
+    db.commit()
+    telegram_statements.send_reminders()
+    assert "выписка ждёт разбора в Monty" in bot[-1][1]["text"]
