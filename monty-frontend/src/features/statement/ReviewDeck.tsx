@@ -19,6 +19,8 @@ const tenge = (tiyn: number) => Math.sign(tiyn) * Math.round(Math.abs(tiyn) / 10
 
 interface ReviewDeckProps {
   cards: ReviewCard[];
+  /** Index of the first card to show. */
+  start?: number;
   /** Current choices: going back shows what was chosen. */
   rows: ReviewRow[];
   categories: Category[];
@@ -27,9 +29,9 @@ interface ReviewDeckProps {
 }
 
 /** Right = count, left = do not count, a tap on a category = count as this one. */
-export function ReviewDeck({ cards, rows, categories, onDecide, onDone }: ReviewDeckProps) {
+export function ReviewDeck({ cards, start = 0, rows, categories, onDecide, onDone }: ReviewDeckProps) {
   const [deck, setDeck] = useState(cards);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(start);
   const since = useMemo(() => dayjs().subtract(60, 'day').format('YYYY-MM-DD'), []);
   const recent = useTransactions({ start_date: since });
   const ranked = useMemo(() => rankCategories(categories, recent.data ?? []), [categories, recent.data]);

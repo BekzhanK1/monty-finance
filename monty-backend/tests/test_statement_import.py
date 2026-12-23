@@ -335,7 +335,17 @@ def test_decisions_are_remembered_with_later_corrections(client, upload, confirm
     again = upload(f"25.12.26 {transfer}", TAXI.replace("24.12", "25.12"))
     assert again["items"][0]["skipped"] is True
     assert again["items"][1]["category_id"] == 1
+    # A shop is settled; money to a person may be for anything, so it is always shown again.
+    assert [i["review"] for i in again["items"]] == [True, False]
     assert fake_openai.chat_prompts[1:] == []
+
+
+def test_person_gets_the_last_category_as_a_suggestion_but_not_the_name(client, db, upload, confirm, fake_openai):
+    transfer = "- 9 000,00 ₸   Перевод      Асем Т."
+    confirm(upload(f"24.12.26 {transfer}"), category_id=1)
+    client.patch(f"/transactions/{db.query(Transaction).one().id}", json={"comment": "обед"})
+    item = upload(f"25.12.26 {transfer}")["items"][0]
+    assert (item["category_id"], item["review"], item["skipped"], item["comment"]) == (1, True, False, None)
 
 
 def test_import_rejects_wrong_direction_and_saves_nothing(upload, confirm, db, fake_openai):

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_db, settings
 from app.finance.models import User
-from app.finance.schemas import StatementBank, StatementImportRequest, StatementImportResponse, StatementParseResponse
+from app.finance.schemas import PendingStatementResponse, StatementBank, StatementImportRequest, StatementImportResponse, StatementParseResponse
 from app.finance.services import bank_statement, statement_import, telegram_statements
 from app.middleware.auth import get_current_user
 
@@ -53,3 +53,17 @@ def import_statement(
     db: Session = Depends(get_db),
 ):
     return statement_import.save(db, current_user, body)
+
+
+@router.get("/pending", response_model=list[PendingStatementResponse])
+def pending_statements(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Files this person shared to the bot and has not recorded yet; the app opens them by itself."""
+    return statement_import.pending(db, current_user)
+
+
+@router.delete("/pending", status_code=status.HTTP_204_NO_CONTENT)
+def forget_pending_statement(
+    telegram_file_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    """The way out for a file that can no longer be read."""
+    statement_import.forget_pending(db, current_user, telegram_file_id)

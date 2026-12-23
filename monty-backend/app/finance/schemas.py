@@ -162,6 +162,15 @@ class StatementParseResponse(BaseModel):
     items: list[StatementDraft]
 
 
+class PendingStatementResponse(BaseModel):
+    bank: StatementBank
+    covered_until: date
+    telegram_file_id: str
+
+    class Config:
+        from_attributes = True
+
+
 class StatementImportItem(StatementItemKey):
     # None = not an expense: remembered, but no transaction is created.
     category_id: Optional[int] = None

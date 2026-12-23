@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatementItem } from '../../types';
-import { cardsToReview, decide, sections, splitCard, toImport, toRows } from './review';
+import { applyDraft, cardsToReview, decide, resumeCards, sections, splitCard, toImport, toRows } from './review';
 
 const item = (patch: Partial<StatementItem>): StatementItem => ({
   op_date: '2026-12-24', amount: -500000, kind: 'Перевод', details: 'Асем Т.', ordinal: 1,
@@ -35,5 +35,17 @@ describe('statement review', () => {
     const sent = toImport(statement, rows).items;
     expect(sent.map(i => [i.category_id, i.comment, i.duplicate_of])).toEqual([[null, null, 't1'], [7, 'аренда', null]]);
     expect(sent[0]).not.toHaveProperty('note');
+  });
+
+  it('continues an unfinished review from the first undecided card', () => {
+    const rows = toRows([item({ details: 'A' }), item({ details: 'B' }), item({ details: 'B', ordinal: 2 }), item({ details: 'C' })]);
+    const cards = cardsToReview(rows);
+    const draft = { [rows[0].key]: { choice: 7, comment: 'обед' }, [rows[1].key]: { choice: 'skip' as const } };
+    const resumed = resumeCards(cards, draft);
+    // B was split and left half-way, so it comes back split.
+    expect([resumed.cards.length, resumed.start]).toEqual([4, 2]);
+    expect(applyDraft(rows, draft).map(r => [r.choice, r.comment])).toEqual([[7, 'обед'], ['skip', ''], [null, ''], [null, '']]);
+    expect(resumeCards(cards, {}).start).toBe(0);
+    expect(resumeCards(cards, Object.fromEntries(rows.map(r => [r.key, { choice: 7 }]))).start).toBe(-1);
   });
 });

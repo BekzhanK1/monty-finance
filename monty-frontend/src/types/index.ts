@@ -107,6 +107,13 @@ export interface StatementItem {
   duplicate_of: string | null;
 }
 
+/** A PDF shared to the bot that is not recorded yet. */
+export interface PendingStatement {
+  bank: StatementBank;
+  covered_until: string;
+  telegram_file_id: string;
+}
+
 export interface StatementParseResponse {
   bank: StatementBank;
   account: string;

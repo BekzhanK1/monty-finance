@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { budgetsApi, categoriesApi, deferredApi, goalsApi, settingsApi, transactionsApi } from '../../services/finance';
+import { budgetsApi, categoriesApi, deferredApi, goalsApi, settingsApi, statementsApi, transactionsApi } from '../../services/finance';
 import type { TransactionInput } from '../../types';
 
 export const financeKeys = {
@@ -12,6 +12,7 @@ export const financeKeys = {
   transactions: () => [...financeKeys.all, 'transactions'] as const,
   analytics: () => [...financeKeys.all, 'analytics'] as const,
   deferred: () => [...financeKeys.all, 'deferred'] as const,
+  pendingStatements: () => [...financeKeys.all, 'pending-statements'] as const,
 };
 
 export function useCategories() {
@@ -43,6 +44,10 @@ export function useDashboard() {
 
 export function useGoal() {
   return useQuery({ queryKey: financeKeys.goal(), queryFn: goalsApi.get });
+}
+
+export function usePendingStatements() {
+  return useQuery({ queryKey: financeKeys.pendingStatements(), queryFn: statementsApi.pending });
 }
 
 export function useSettings() {

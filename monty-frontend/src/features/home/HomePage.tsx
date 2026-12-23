@@ -10,6 +10,7 @@ import { computeHomeSummary } from './summary';
 import { montySays } from './montyMood';
 import { MoneyCard } from './components/MoneyCard';
 import { QuickActions } from './components/QuickActions';
+import { StatementInbox } from '../statement/StatementInbox';
 import { StatementFreshness } from '../statement/StatementFreshness';
 import { HelpButton } from '../help/HelpButton';
 
@@ -59,6 +60,7 @@ export function HomePage() {
       </Group>
 
       <Stack gap="lg" mt="sm">
+        <StatementInbox />
         {dashboardQuery.isError ? (
           <Box style={{ borderRadius: 'var(--monty-radius-card)', background: 'var(--monty-surface)' }}>
             <EmptyState
