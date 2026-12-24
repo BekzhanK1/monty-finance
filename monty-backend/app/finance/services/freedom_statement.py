@@ -2,10 +2,13 @@
 
 The statement prints no opening balance, but its header has a total for every kind of operation
 (the sum of absolute amounts), so each kind is checked separately.
+
+The totals are in tenge even when some rows are not, and the rate itself is not printed. So the rate is
+worked out from the total: what the tenge rows leave of it is the foreign rows. It is the bank's rate of
+the day the statement was made, not of the purchase.
 """
 
 import re
-from collections import Counter
 from datetime import date, datetime
 
 from app.core.errors import InvalidInputError
@@ -80,13 +83,41 @@ def _clean(details: str) -> str:
     return details.strip()
 
 
-def _row(op_date: str, sign: str, amount: str, kind: str, details: str) -> StatementRow:
+def _rate(kind: str, total: int, rows: list[tuple[int, str]]) -> int | None:
+    """Tiyn per one unit of the foreign currency in this kind of operation; None if all of it is in tenge."""
+    rest = total - sum(amount for amount, currency in rows if currency == "KZT")
+    foreign = [(amount, currency) for amount, currency in rows if currency != "KZT"]
+    currencies = sorted({currency for _, currency in foreign})
+    if len(currencies) > 1:  # one total cannot give two rates
+        raise InvalidInputError(
+            f"В выписке Freedom есть «{kind}» сразу в {' и '.join(currencies)}, курс по ней не определить. "
+            "Возьмите период короче, чтобы в нём была одна иностранная валюта."
+        )
+    if not foreign:
+        if rest:
+            raise not_reconciled(TITLE)
+        return None
+    amount = sum(a for a, _ in foreign)
+    rate = round(rest * 100 / amount) if amount else 0
+    # The bank's rate has two decimals. A lost row would give an uneven one, which does not multiply back.
+    if rate <= 0 or abs(_convert(amount, rate) - rest) > len(foreign):
+        raise not_reconciled(TITLE)
+    return rate
+
+
+def _convert(amount: int, rate: int) -> int:
+    return round(amount * rate / 100)
+
+
+def _row(op_date: str, sign: str, amount: str, currency: str, kind: str, details: str, rate: int | None) -> StatementRow:
     details = _clean(details)
     note = CASH_NOTE if kind == "Снятие" else OWN_ACCOUNT_NOTE if _OWN.match(details) else None
     # A held amount becomes a purchase later: one name for both, or it would be imported twice.
     kind = PURCHASE if kind == PENDING else kind
-    value = _tiyn(amount)
-    return StatementRow(_date(op_date), -value if sign == "-" else value, kind, details, note)
+    value, original = _tiyn(amount), None
+    if currency != "KZT":
+        value, original = _convert(value, rate), f"{amount} {currency}"
+    return StatementRow(_date(op_date), -value if sign == "-" else value, kind, details, note, original)
 
 
 def parse_text(text: str) -> Statement:
@@ -95,7 +126,6 @@ def parse_text(text: str) -> Statement:
         raise not_reconciled(TITLE)
 
     raw: list[list[str]] = []
-    totals: Counter = Counter()
     orphan = ""
     for page in text.split("\f"):
         header = _TABLE_HEADER.search(page)
@@ -119,19 +149,19 @@ def parse_text(text: str) -> Statement:
                 orphan = ""
                 raw.append([*match.groups(), details])
 
-    if foreign := {r[3] for r in raw} - {"KZT"}:
-        raise InvalidInputError(f"В выписке Freedom есть операции в {', '.join(sorted(foreign))}, а Монти считает только тенге.")
-    for _, _, amount, _, kind, _ in raw:
-        totals[kind] += _tiyn(amount)
+    by_kind: dict[str, list[tuple[int, str]]] = {kind: [] for kind in KINDS}
+    for _, _, amount, currency, kind, _ in raw:
+        by_kind[kind].append((_tiyn(amount), currency))
     printed = {kind: _tiyn(amount) for kind, amount in _TOTAL.findall(text[:_TABLE_HEADER.search(text).start()])} if raw else {}
-    if orphan or any(printed.get(kind) != totals[kind] for kind in KINDS):
+    if orphan or any(kind not in printed for kind in KINDS):
         raise not_reconciled(TITLE)
+    rates = {kind: _rate(kind, printed[kind], rows) for kind, rows in by_kind.items()}
     return Statement(
         bank="freedom",
         account=account.group(1),
         covered_from=_date(period.group(1)),
         covered_until=_date(period.group(2)),
-        rows=[_row(day, sign, amount, kind, details) for day, sign, amount, _, kind, details in raw],
+        rows=[_row(*r, rate=rates[r[4]]) for r in raw],
     )
 
 

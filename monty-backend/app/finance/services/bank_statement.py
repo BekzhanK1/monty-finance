@@ -29,6 +29,8 @@ class StatementRow:
     details: str
     # Why this is not spending (own accounts, cash); None = ordinary operation.
     skip_note: str | None = None
+    # "23.20 USD" when `amount` is converted by a rate that will differ in the next statement.
+    original: str | None = None
 
 
 @dataclass(frozen=True)

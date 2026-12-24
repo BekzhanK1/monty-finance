@@ -7,7 +7,7 @@ import pytest
 
 from app.core.errors import InvalidInputError
 from app.finance.models import Category, CategoryGroup, StatementAccount, StatementOperation, Transaction, TransactionType
-from app.finance.services import bank_statement, freedom_statement, kaspi_statement
+from app.finance.services import bank_statement, freedom_statement, kaspi_statement, statement_import
 
 BUS = "24.12.26 - 110,00 ₸   Покупка      Автобус"
 TAXI = "24.12.26 - 1 990,50 ₸   Покупка      TAXI.GO"
@@ -174,9 +174,48 @@ def test_freedom_refuses_what_it_does_not_understand(row, total):
         freedom_statement.parse_text(freedom(row, Покупка=total))
 
 
-def test_freedom_refuses_foreign_currency():
-    with pytest.raises(InvalidInputError, match="USD"):
-        freedom_statement.parse_text(freedom("24.12.2026 -10.00 $ USD Покупка A", Покупка="-10.00"))
+CLOUD = "24.12.2026 -20.00 $ USD Покупка CLOUD SUB US\n24.12.2026 -300.00 ₸ KZT Покупка SHOP\n"
+
+
+def test_freedom_converts_by_the_rate_hidden_in_the_total():
+    parsed = freedom_statement.parse_text(freedom(CLOUD, Покупка="-9,310.40"))  # 300 + 20 * 450.52
+    assert [(r.amount, r.original) for r in parsed.rows] == [(-901040, "20.00 USD"), (-30000, None)]
+
+
+@pytest.mark.parametrize("total, extra, error", [
+    ("-300.00", "", "не сошлись"),  # nothing left for the dollars
+    ("-9,310.47", "", "не сошлись"),  # no rate with two decimals gives this: something was not read
+    ("-15,000.00", "24.12.2026 -5.00 € EUR Покупка B\n", "EUR и USD"),
+])
+def test_freedom_refuses_when_the_rate_is_unclear(total, extra, error):
+    with pytest.raises(InvalidInputError, match=error):
+        freedom_statement.parse_text(freedom(CLOUD + extra, Покупка=total))
+
+
+def test_foreign_purchase_is_recognised_after_the_rate_changes(client, db, monkeypatch, fake_openai):
+    def parse(total: str) -> dict:
+        monkeypatch.setattr(bank_statement, "parse_pdf", lambda *_: freedom_statement.parse_text(freedom(CLOUD, Покупка=total)))
+        return client.post("/statements/parse", data={"bank": "freedom"}, files={"file": ("s.pdf", b"%PDF", "application/pdf")}).json()
+
+    def save(items: list[dict]):
+        fields = ("op_date", "amount", "kind", "details", "ordinal")
+        return client.post("/statements/import", json={
+            "bank": "freedom", "account": "5678", "covered_until": "2026-12-25",
+            "items": [{**{f: i[f] for f in fields}, "category_id": 2} for i in items],
+        })
+
+    older, newer = parse("-9,310.40"), parse("-9,500.00")
+    assert older["items"][0]["amount"] != newer["items"][0]["amount"]
+    assert save(older["items"]).status_code == 201
+    assert parse("-9,500.00")["items"] == []
+    assert save(newer["items"][:1]).status_code == 409  # a review left open on the phone
+    saved = db.query(Transaction).filter(Transaction.amount == 9010).one()
+    assert saved.comment == "CLOUD SUB US (20.00 USD)"
+
+
+def test_person_paid_in_foreign_currency_is_still_a_person():
+    assert statement_import._PERSON.match("Асем Т. (10.00 USD)")
+    assert not statement_import._PERSON.match("CLOUD SUB (10.00 USD)")
 
 
 def test_loan_payment_and_nameless_top_up_are_left_to_the_person(upload, confirm, fake_openai):
