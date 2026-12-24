@@ -24,8 +24,11 @@ ASK_LLM = (PURCHASE, "Платеж", "Разное")
 REFUND_NOTE = "Возврат: если покупка уже записана, исправьте её"
 SKIPPED_BEFORE = "В прошлый раз не учитывали"
 FX_DIFFERENCE = "Курсовая разница"
+ALREADY_IMPORTED = "Часть операций уже загружена. Откройте выписку ещё раз."
+# The original amount that _number adds to the details of a foreign-currency operation.
+_ORIGINAL = re.compile(r" \([\d,.]+ [A-Z]{3}\)$")
 # "Айгерім Б.": a person paid by QR. Their name is not sent to the LLM.
-_PERSON = re.compile(r"^\S+ \w\.$")
+_PERSON = re.compile(rf"^\S+ \w\.(?:{_ORIGINAL.pattern})?$")
 
 
 def _is_person(draft: StatementDraft) -> bool:
@@ -41,7 +44,15 @@ class AlreadyImportedError(DomainError):
 
 
 def _key(item: StatementItemKey | StatementOperation) -> Key:
-    return (item.op_date, item.amount, item.kind, item.details, item.ordinal)
+    """What makes an operation the same one in the next statement.
+
+    Freedom converts foreign amounts by the rate of the day the statement was made, so their tenge value
+    changes from file to file. The original amount in the details does not: only the direction is left here.
+    """
+    amount = item.amount
+    if _ORIGINAL.search(item.details):
+        amount = 1 if amount > 0 else -1
+    return (item.op_date, amount, item.kind, item.details, item.ordinal)
 
 
 def _number(rows: list[StatementRow]) -> list[StatementDraft]:
@@ -49,7 +60,8 @@ def _number(rows: list[StatementRow]) -> list[StatementDraft]:
     seen: Counter = Counter()
     drafts = []
     for row in rows:
-        details = row.details[:255]
+        original = f" ({row.original})" if row.original else ""
+        details = row.details[:255 - len(original)] + original
         line = (row.op_date, row.amount, row.kind, details)
         seen[line] += 1
         drafts.append(StatementDraft(
@@ -121,10 +133,11 @@ def _ask_llm(merchants: list[str], categories: list[Category]) -> dict[str, int]
     """Merchant names → category ids. A failure only means more manual choices, never an error."""
     log = SiriLog()
     catalog = [{"id": c.id, "name": c.name} for c in categories]
+    names = {i: _ORIGINAL.sub("", name) for i, name in enumerate(merchants)}
     prompt = (
         "Определи категорию расхода для каждого продавца из банковской выписки (Казахстан).\n"
         f"Категории: {json.dumps(catalog, ensure_ascii=False)}\n"
-        f"Продавцы: {json.dumps(dict(enumerate(merchants)), ensure_ascii=False)}\n"
+        f"Продавцы: {json.dumps(names, ensure_ascii=False)}\n"
         "Если по названию нельзя понять, что это (например, ИП с фамилией), ставь null, не угадывай.\n"
         'Ответь строго JSON: {"categories": {"0": 5, "1": null}}'
     )
@@ -289,6 +302,10 @@ def _tenge(tiyn: int) -> int:
 
 
 def save(db: Session, user: User, body: StatementImportRequest) -> StatementImportResponse:
+    # The unique key compares tenge, so it misses a foreign operation reviewed from two statements.
+    imported = _imported_keys(db, body.bank, body.account, min(i.op_date for i in body.items))
+    if any(_key(i) in imported for i in body.items):
+        raise AlreadyImportedError(ALREADY_IMPORTED)
     try:
         saved = _add_all(db, user, body)
         _mark_covered(db, user, body.bank, body.account, body.covered_until)
@@ -296,7 +313,7 @@ def save(db: Session, user: User, body: StatementImportRequest) -> StatementImpo
     except IntegrityError as exc:
         # A double tap, or both people uploading the same file: the unique key keeps the first one.
         db.rollback()
-        raise AlreadyImportedError("Часть операций уже загружена. Откройте выписку ещё раз.") from exc
+        raise AlreadyImportedError(ALREADY_IMPORTED) from exc
     return StatementImportResponse(saved=saved, skipped=len(body.items) - saved)
 
 
