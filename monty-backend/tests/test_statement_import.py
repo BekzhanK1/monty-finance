@@ -323,6 +323,24 @@ def test_saved_transaction(upload, confirm, db, fake_openai):
     assert (t.amount, t.comment, t.source, t.user_id, t.category_id) == (1991, "TAXI.GO", "statement", 1, 2)
 
 
+def test_only_our_share_is_recorded_and_the_operation_is_still_recognised(client, upload, confirm, db, fake_openai):
+    parsed = upload(TAXI)
+    def send(share: int):
+        item = {k: parsed["items"][0][k] for k in ("op_date", "amount", "kind", "details", "ordinal")}
+        return client.post("/statements/import", json={
+            "bank": "kaspi", "account": parsed["account"], "covered_until": parsed["covered_until"],
+            "items": [{**item, "category_id": 2, "share": share}],
+        })
+    assert (send(0).status_code, send(1992).status_code) == (422, 422)
+    assert send(1200).status_code == 201
+    t = db.query(Transaction).one()
+    assert (t.amount, db.query(StatementOperation).one().amount) == (1200, -199050)
+    assert upload(TAXI)["items"] == []
+    # Corrected later in the history: the same.
+    client.patch(f"/transactions/{t.id}", json={"amount": 900})
+    assert upload(TAXI)["items"] == []
+
+
 def test_deleted_transaction_does_not_come_back(client, upload, confirm, db, fake_openai):
     confirm(upload(TAXI))
     client.delete(f"/transactions/{db.query(Transaction).one().id}")

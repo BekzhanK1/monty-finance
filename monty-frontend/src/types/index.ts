@@ -128,7 +128,10 @@ export interface StatementImport {
   account: string;
   covered_until: string;
   /** `category_id: null` means "not an expense": remembered, but not recorded. */
-  items: Omit<StatementItem, 'skipped' | 'note' | 'review'>[];
+  items: (Omit<StatementItem, 'skipped' | 'note' | 'review'> & {
+    /** Whole tenge to record when only a part of the payment is ours. */
+    share: number | null;
+  })[];
 }
 
 export interface Settings {

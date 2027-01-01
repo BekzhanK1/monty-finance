@@ -9,13 +9,13 @@ import { AmountText, pluralRu } from '../../ui';
 import { CategoryTile } from '../add/components/CategoryTile';
 import { rankCategories } from '../add/rankCategories';
 import { useTransactions } from '../finance/queries';
-import { splitCard, type Choice, type ReviewCard, type ReviewRow } from './review';
+import { ShareField } from './ShareField';
+import { countedTenge, fullTenge, splitCard, type Choice, type Decision, type ReviewCard, type ReviewRow } from './review';
 
 const SWIPE_PX = 90;
 const EXIT_MS = 180;
 const COLLAPSED_COUNT = 8;
 const day = (value: string) => dayjs(value).format('DD.MM');
-const tenge = (tiyn: number) => Math.sign(tiyn) * Math.round(Math.abs(tiyn) / 100);
 
 interface ReviewDeckProps {
   cards: ReviewCard[];
@@ -24,7 +24,7 @@ interface ReviewDeckProps {
   /** Current choices: going back shows what was chosen. */
   rows: ReviewRow[];
   categories: Category[];
-  onDecide: (keys: string[], decision: { choice: Choice; comment: string }) => void;
+  onDecide: (keys: string[], decision: Decision) => void;
   onDone: () => void;
 }
 
@@ -36,10 +36,10 @@ export function ReviewDeck({ cards, start = 0, rows, categories, onDecide, onDon
   const recent = useTransactions({ start_date: since });
   const ranked = useMemo(() => rankCategories(categories, recent.data ?? []), [categories, recent.data]);
   const card = deck[index];
-  const current = rows.find(r => r.key === card.rows[0].key) ?? card.rows[0];
+  const current = card.rows.map(row => rows.find(r => r.key === row.key) ?? row);
 
-  const next = (choice: Choice, comment: string) => {
-    onDecide(card.rows.map(r => r.key), { choice, comment });
+  const next = (decision: Decision) => {
+    onDecide(card.rows.map(r => r.key), decision);
     if (index + 1 < deck.length) setIndex(index + 1);
     else onDone();
   };
@@ -65,9 +65,10 @@ export function ReviewDeck({ cards, start = 0, rows, categories, onDecide, onDon
 
 interface SwipeCardProps {
   card: ReviewCard;
-  current: ReviewRow;
+  /** The same rows with the choices made so far. */
+  current: ReviewRow[];
   categories: Category[];
-  onNext: (choice: Choice, comment: string) => void;
+  onNext: (decision: Decision) => void;
   onSplit?: () => void;
 }
 
@@ -75,10 +76,12 @@ function SwipeCard({ card, current, categories, onNext, onSplit }: SwipeCardProp
   const reducedMotion = useReducedMotion();
   const { item } = card.rows[0];
   const income = item.amount > 0;
-  const total = card.rows.reduce((sum, r) => sum + r.item.amount, 0);
-  const suggested = typeof current.choice === 'number' ? current.choice : item.category_id;
+  const single = card.rows.length === 1;
+  const { choice: chosen } = current[0];
+  const suggested = typeof chosen === 'number' ? chosen : item.category_id;
 
-  const [comment, setComment] = useState(current.comment);
+  const [comment, setComment] = useState(current[0].comment);
+  const [share, setShare] = useState(current[0].share);
   const [showAll, setShowAll] = useState(false);
   const [needCategory, setNeedCategory] = useState(false);
   const [dx, setDx] = useState(0);
@@ -92,16 +95,20 @@ function SwipeCard({ card, current, categories, onNext, onSplit }: SwipeCardProp
   }, [categories, income, suggested]);
   const suggestedCategory = options.find(c => c.id === suggested);
 
+  const total = single ? countedTenge({ ...current[0], share }) : current.reduce((sum, r) => sum + countedTenge(r), 0);
+
   const leave = (choice: Choice) => {
     if (leaving.current) return; // a second tap during the exit must not answer the next card
     leaving.current = true;
     haptic(choice === 'skip' ? 'light' : 'medium');
+    // One share cannot be split between several payments, so a group keeps what its rows had.
+    const decision = single ? { choice, comment, share } : { choice, comment };
     if (reducedMotion) {
-      onNext(choice, comment);
+      onNext(decision);
       return;
     }
     setDx(choice === 'skip' ? -500 : 500);
-    window.setTimeout(() => onNext(choice, comment), EXIT_MS);
+    window.setTimeout(() => onNext(decision), EXIT_MS);
   };
   const accept = () => {
     if (suggestedCategory) {
@@ -168,11 +175,11 @@ function SwipeCard({ card, current, categories, onNext, onSplit }: SwipeCardProp
           <Stack gap={2} align="center">
             <Text size="sm" c="dimmed">{item.kind}</Text>
             <Text fw={600} fz={20} ta="center" lineClamp={2}>{item.details || 'Без названия'}</Text>
-            <AmountText value={tenge(total)} tone={income ? 'income' : 'expense'} sign={income ? 'always' : 'auto'} fz={30} fw={700} />
+            <AmountText value={total} tone={income ? 'income' : 'expense'} sign={income ? 'always' : 'auto'} fz={30} fw={700} />
             <Text size="sm" c="dimmed" ta="center">
-              {card.rows.length === 1 ? day(item.op_date)
+              {single ? day(item.op_date)
                 : `${card.rows.length} ${pluralRu(card.rows.length, ['операция', 'операции', 'операций'])}: `
-                  + card.rows.slice(0, 4).map(r => `${day(r.item.op_date)} ${Math.abs(tenge(r.item.amount)).toLocaleString('ru-RU')} ₸`).join(', ')
+                  + card.rows.slice(0, 4).map(r => `${day(r.item.op_date)} ${fullTenge(r.item).toLocaleString('ru-RU')} ₸`).join(', ')
                   + (card.rows.length > 4 ? '…' : '')}
             </Text>
             {item.note && <Text size="sm" fw={600} ta="center" style={{ color: 'var(--monty-negative)' }}>{item.note}</Text>}
@@ -181,6 +188,7 @@ function SwipeCard({ card, current, categories, onNext, onSplit }: SwipeCardProp
 
           <TextInput aria-label="Своё название" placeholder="Своё название, например «шаурма у дома»" radius="lg" maxLength={255}
             value={comment} onChange={e => setComment(e.currentTarget.value)} />
+          {single && !income && <ShareField full={fullTenge(item)} value={share} onChange={setShare} />}
 
           <Text size="xs" ta="center" role={needCategory ? 'alert' : undefined}
             style={{ color: needCategory ? 'var(--monty-negative)' : 'var(--monty-hint)' }}>

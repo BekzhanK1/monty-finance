@@ -9,7 +9,18 @@ export interface ReviewRow {
   choice: Choice;
   /** The person's own name for the shop; empty = the bank's name. */
   comment: string;
+  /** Our part in whole tenge when the payment was for several people; null = all of it. */
+  share: number | null;
 }
+
+/** What a person decided about a row; a missing field keeps its value. */
+export type Decision = Partial<Pick<ReviewRow, 'choice' | 'comment' | 'share'>>;
+
+/** The whole operation in tenge, without the sign; rounded the way the server does it. */
+export const fullTenge = (item: StatementItem) => Math.max(1, Math.round(Math.abs(item.amount) / 100));
+
+/** Signed tenge that will be recorded. */
+export const countedTenge = ({ item, share }: ReviewRow) => Math.sign(item.amount) * (share ?? fullTenge(item));
 
 /** One card of the deck: every new operation of one counterparty, so five coffees take one swipe. */
 export interface ReviewCard {
@@ -23,6 +34,7 @@ export function toRows(items: StatementItem[]): ReviewRow[] {
     item,
     choice: item.skipped ? 'skip' : item.category_id,
     comment: item.comment ?? '',
+    share: null,
   }));
 }
 
@@ -46,13 +58,13 @@ export function splitCard(card: ReviewCard): ReviewCard[] {
   return card.rows.map(row => ({ id: row.key, rows: [row] }));
 }
 
-export function decide(rows: ReviewRow[], keys: string[], decision: { choice?: Choice; comment?: string }): ReviewRow[] {
+export function decide(rows: ReviewRow[], keys: string[], decision: Decision): ReviewRow[] {
   const chosen = new Set(keys);
   return rows.map(r => (chosen.has(r.key) ? { ...r, ...decision } : r));
 }
 
 /** Unfinished review of one shared file: row key → what was decided. */
-export type Draft = Record<string, { choice?: Choice; comment?: string }>;
+export type Draft = Record<string, Decision>;
 
 export function applyDraft(rows: ReviewRow[], draft: Draft): ReviewRow[] {
   return rows.map(r => (Object.hasOwn(draft, r.key) ? { ...r, ...draft[r.key] } : r));
@@ -79,7 +91,7 @@ export function toImport(statement: StatementParseResponse, rows: ReviewRow[]): 
     bank: statement.bank,
     account: statement.account,
     covered_until: statement.covered_until,
-    items: rows.map(({ item, choice, comment }) => ({
+    items: rows.map(({ item, choice, comment, share }) => ({
       op_date: item.op_date,
       amount: item.amount,
       kind: item.kind,
@@ -87,6 +99,7 @@ export function toImport(statement: StatementParseResponse, rows: ReviewRow[]): 
       ordinal: item.ordinal,
       category_id: typeof choice === 'number' ? choice : null,
       comment: comment.trim() || null,
+      share: typeof choice === 'number' ? share : null,
       duplicate_of: choice === 'skip' ? item.duplicate_of : null,
     })),
   };

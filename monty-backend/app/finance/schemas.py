@@ -175,6 +175,9 @@ class StatementImportItem(StatementItemKey):
     # None = not an expense: remembered, but no transaction is created.
     category_id: Optional[int] = None
     comment: Optional[str] = Field(default=None, max_length=255)
+    # Whole tenge to record when only a part of the payment is ours; `amount` stays as the bank printed it,
+    # because that is how the operation is recognised in the next statement.
+    share: Optional[int] = Field(default=None, ge=1)
     # Set when the operation is not recorded because this transaction already is it.
     duplicate_of: Optional[str] = Field(default=None, max_length=36)
 

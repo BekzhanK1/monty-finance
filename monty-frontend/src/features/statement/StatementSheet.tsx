@@ -11,7 +11,8 @@ import { AmountText, pluralRu, useSnackbar } from '../../ui';
 import { financeKeys, invalidateMoneyQueries, useCategories } from '../finance/queries';
 import { ReviewDeck } from './ReviewDeck';
 import { clearDraft, loadDraft, markOpened, saveDraft } from './draft';
-import { applyDraft, cardsToReview, decide, resumeCards, sections, toImport, toRows, type Choice, type ReviewCard, type ReviewRow } from './review';
+import { ShareField } from './ShareField';
+import { applyDraft, cardsToReview, countedTenge, decide, fullTenge, resumeCards, sections, toImport, toRows, type Decision, type ReviewCard, type ReviewRow } from './review';
 
 const SKIP = 'skip';
 const BANKS: { value: StatementBank; label: string }[] = [
@@ -85,13 +86,13 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
     onSuccess: async () => { clearDraft(); onClose(); await refreshPending(); },
   });
 
-  const apply = (keys: string[], decision: { choice?: Choice; comment?: string }) => {
+  const apply = (keys: string[], decision: Decision) => {
     setRows(prev => decide(prev, keys, decision));
     if (telegramFileId) saveDraft(telegramFileId, keys, decision);
   };
-  const onChoose = (key: string, choice: Choice) => {
-    haptic('selection');
-    apply([key], { choice });
+  const onChange = (key: string, decision: Decision) => {
+    if (decision.choice !== undefined) haptic('selection');
+    apply([key], decision);
   };
 
   const left = rows.filter(r => r.choice === null).length;
@@ -158,9 +159,9 @@ export function StatementSheet({ onClose, telegramFileId }: { onClose: () => voi
               по {day(statement.covered_until)}
             </Text>
             <Stack gap="lg" style={{ overflowY: 'auto', maxHeight: '56dvh' }}>
-              <Rows title="Вы разобрали" rows={groups.reviewed} categories={categories.data ?? []} onChoose={onChoose} />
-              <Rows title="Как в прошлый раз" rows={groups.known} categories={categories.data ?? []} onChoose={onChoose} />
-              <Rows title="Не учитываю" rows={groups.skipped} categories={categories.data ?? []} onChoose={onChoose} />
+              <Rows title="Вы разобрали" rows={groups.reviewed} categories={categories.data ?? []} onChange={onChange} />
+              <Rows title="Как в прошлый раз" rows={groups.known} categories={categories.data ?? []} onChange={onChange} />
+              <Rows title="Не учитываю" rows={groups.skipped} categories={categories.data ?? []} onChange={onChange} />
             </Stack>
             {cards.length > 0 && (
               <Button size="xs" variant="subtle" onClick={() => { setDeck({ cards, start: 0 }); setDeckDone(false); }}>Вернуться к карточкам</Button>
@@ -182,10 +183,10 @@ interface RowsProps {
   title: string;
   rows: ReviewRow[];
   categories: Category[];
-  onChoose: (key: string, choice: Choice) => void;
+  onChange: (key: string, decision: Decision) => void;
 }
 
-function Rows({ title, rows, categories, onChoose }: RowsProps) {
+function Rows({ title, rows, categories, onChange }: RowsProps) {
   // Money in can only be income and money out only an expense, so each row offers one kind.
   const options = useMemo(() => {
     const of = (type: Category['type']) => [
@@ -199,7 +200,7 @@ function Rows({ title, rows, categories, onChoose }: RowsProps) {
   return (
     <Stack gap={0}>
       <Text size="sm" fw={600} mb={4}>{title} · {rows.length}</Text>
-      {rows.map(({ key, item, choice, comment }) => (
+      {rows.map(({ key, item, choice, comment, share }) => (
         <Stack key={key} gap={6} py={10} style={{ borderTop: '0.5px solid var(--monty-separator)' }}>
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <Stack gap={0} style={{ minWidth: 0 }}>
@@ -208,14 +209,17 @@ function Rows({ title, rows, categories, onChoose }: RowsProps) {
                 {[day(item.op_date), comment ? item.details : null, item.note ?? item.kind].filter(Boolean).join(' · ')}
               </Text>
             </Stack>
-            <AmountText value={Math.sign(item.amount) * Math.round(Math.abs(item.amount) / 100)}
+            <AmountText value={countedTenge({ key, item, choice, comment, share })}
               tone={item.amount > 0 ? 'income' : 'expense'} sign={item.amount > 0 ? 'always' : 'auto'} fw={600} />
           </Group>
           <Select aria-label={`Категория: ${item.details || item.kind}`} placeholder="Категория"
             data={item.amount > 0 ? options.in : options.out}
             value={choice === null ? null : String(choice)}
-            onChange={value => { if (value) onChoose(key, value === SKIP ? SKIP : Number(value)); }}
+            onChange={value => { if (value) onChange(key, { choice: value === SKIP ? SKIP : Number(value) }); }}
             allowDeselect={false} radius="lg" comboboxProps={{ withinPortal: true, zIndex: 1000 }} />
+          {item.amount < 0 && typeof choice === 'number' && (
+            <ShareField full={fullTenge(item)} value={share} onChange={next => onChange(key, { share: next })} />
+          )}
         </Stack>
       ))}
     </Stack>

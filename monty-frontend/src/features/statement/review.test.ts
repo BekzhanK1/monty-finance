@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatementItem } from '../../types';
-import { applyDraft, cardsToReview, decide, resumeCards, sections, splitCard, toImport, toRows } from './review';
+import { applyDraft, cardsToReview, countedTenge, decide, resumeCards, sections, splitCard, toImport, toRows } from './review';
 
 const item = (patch: Partial<StatementItem>): StatementItem => ({
   op_date: '2026-12-24', amount: -500000, kind: 'Перевод', details: 'Асем Т.', ordinal: 1,
@@ -35,6 +35,14 @@ describe('statement review', () => {
     const sent = toImport(statement, rows).items;
     expect(sent.map(i => [i.category_id, i.comment, i.duplicate_of])).toEqual([[null, null, 't1'], [7, 'аренда', null]]);
     expect(sent[0]).not.toHaveProperty('note');
+  });
+
+  it('records only our share and keeps the bank amount, which identifies the operation', () => {
+    const [row] = decide(toRows([item({ amount: -1000000 })]), [toRows([item({ amount: -1000000 })])[0].key], { choice: 7, share: 6000 });
+    const statement = { bank: 'kaspi' as const, account: '1234', since: '', covered_until: '', already_imported: 0, items: [] };
+    expect(countedTenge(row)).toBe(-6000);
+    expect(toImport(statement, [row]).items[0]).toMatchObject({ amount: -1000000, share: 6000 });
+    expect(toImport(statement, [{ ...row, choice: 'skip' }]).items[0].share).toBeNull();
   });
 
   it('continues an unfinished review from the first undecided card', () => {
