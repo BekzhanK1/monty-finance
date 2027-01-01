@@ -1,4 +1,4 @@
-import type { Choice, Draft } from './review';
+import type { Decision, Draft } from './review';
 
 const KEY = 'monty-statement-draft';
 
@@ -18,7 +18,7 @@ export function loadDraft(fileId: string): Draft {
 }
 
 /** Only the latest file is kept. */
-export function saveDraft(fileId: string, keys: string[], decision: { choice?: Choice; comment?: string }): void {
+export function saveDraft(fileId: string, keys: string[], decision: Decision): void {
   const decisions = loadDraft(fileId);
   for (const key of keys) decisions[key] = { ...decisions[key], ...decision };
   try {

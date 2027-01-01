@@ -332,10 +332,12 @@ def _add_all(db: Session, user: User, body: StatementImportRequest) -> int:
                 raise NotFoundError("Категория не найдена. Загрузите выписку ещё раз.")
             if (category.type == TransactionType.INCOME) != (item.amount > 0):
                 raise InvalidInputError(f"Категория «{category.name}» не подходит операции «{item.details}».")
+            if item.share is not None and item.share > _tenge(item.amount):
+                raise InvalidInputError(f"Ваша часть больше всей суммы операции «{item.details}».")
             transaction = Transaction(
                 user_id=user.id,
                 category_id=category.id,
-                amount=_tenge(item.amount),
+                amount=item.share or _tenge(item.amount),
                 comment=(item.comment or "").strip() or item.details,
                 transaction_date=expense_parser.transaction_datetime(item.op_date),
                 source=TransactionSource.STATEMENT.value,
